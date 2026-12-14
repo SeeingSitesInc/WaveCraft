@@ -1440,6 +1440,190 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "−Bin" => "−Bin",
         "−LOC" => "−LOC",
         "🔍 Find clips" => "🔍 Rechercher des clips",
+        "+" => "+",
+        "/" => "/",
+        "0 dB" => "0 dB",
+        "1" => "1",
+        "2" => "2",
+        "3" => "3",
+        "4" => "4",
+        "5" => "5",
+        "5.0" => "5.0",
+        "5.0.2" => "5.0.2",
+        "5.0.4" => "5.0.4",
+        "5.1" => "5.1",
+        "5.1.2" => "5.1.2",
+        "5.1.4" => "5.1.4",
+        "6.0" => "6.0",
+        "6.1" => "6.1",
+        "7.0" => "7.0",
+        "7.0.2" => "7.0.2",
+        "7.0.4" => "7.0.4",
+        "7.0.6" => "7.0.6",
+        "7.1" => "7.1",
+        "7.1.2" => "7.1.2",
+        "7.1.4" => "7.1.4",
+        "7.1.6" => "7.1.6",
+        "9.0.4" => "9.0.4",
+        "9.0.6" => "9.0.6",
+        "9.1.4" => "9.1.4",
+        "9.1.6" => "9.1.6",
+        "1 track" => "1 piste",
+        "1 {what}" => "1 {what}",
+        "<ALL>" => "<TOUS>",
+        "A multi-sampled instrument (SFZ)" => "Un instrument multi-échantillonné (SFZ)",
+        "Add a row below" => "Ajouter une ligne en dessous",
+        "All MIDI" => "Tout le MIDI",
+        "All devices" => "Tous les périphériques",
+        "Audio input: {what} {then}" => "Entrée audio : {what} {then}",
+        "Audio output: {cause} {then}" => "Sortie audio : {cause} {then}",
+        "Automation mode for {}" => "Mode d'automation de {}",
+        "Beat Detective" => "Détection des temps",
+        "Bouncing {} ({:.0}%)" => "Bounce de {} en cours ({:.0} %)",
+        "Browse… isn't available on this page yet: type the folder's path." => {
+            "Parcourir… n'est pas encore disponible sur cette page : saisissez le chemin du dossier."
+        }
+        "Built-in synth" => "Synthé intégré",
+        "Bus name: {name}" => "Nom du bus : {name}",
+        "Cannot record: no MIDI input device is connected (Setup > Playback Engine lists them)" => {
+            "Enregistrement impossible : aucun périphérique d'entrée MIDI n'est connecté (Configuration > Moteur de lecture les liste)"
+        }
+        "Channel" => "Canal",
+        "Channel format" => "Format de canal",
+        "Comments for {}" => "Commentaires de {}",
+        "Convert to MIDI…" => "Convertir en MIDI…",
+        "Create up to 128 tracks at a time." => "Créez jusqu'à 128 pistes à la fois.",
+        "Device default ({} samples)" => "Valeur par défaut du périphérique ({} échantillons)",
+        "Drop an SFZ file on this window" => "Déposez un fichier SFZ sur cette fenêtre",
+        "End tempo (BPM)" => "Tempo final (BPM)",
+        "Flatten" => "Aplatir",
+        "Follow Main Time Scale" => "Suivre l'échelle de temps principale",
+        "Group for {}" => "Groupe de {}",
+        "Identify beat bars" => "Mesures pour détecter les temps",
+        "Input for {}" => "Entrée de {}",
+        "Input monitoring for {}" => "Écoute de l'entrée de {}",
+        "Input trim (dB)" => "Trim d'entrée (dB)",
+        "Insert {} for {}" => "Insert {} de {}",
+        "Instrument for {}" => "Instrument de {}",
+        "Let AI agents use this window" => "Autoriser les agents IA à utiliser cette fenêtre",
+        "Load Instrument…" => "Charger un instrument…",
+        "Loop Length" => "Durée de la boucle",
+        "Loop Until End of Session or Next Clip" => "Boucler jusqu'à la fin de la session ou au clip suivant",
+        "MIDI input" => "Entrée MIDI",
+        "MIDI input was dropped during the take: it is incomplete, and notes held at that point end there" => {
+            "Une partie de l'entrée MIDI a été perdue pendant la prise : elle est incomplète, et les notes tenues à ce moment s'arrêtent là"
+        }
+        "Melody and Bass find one note at a time; Drums finds kick, snare and closed hi-hat hits." => {
+            "Mélodie et Basse détectent une note à la fois ; Batterie détecte les coups de grosse caisse, de caisse claire et de charleston fermé."
+        }
+        "Meter denominator" => "Dénominateur de la mesure",
+        "Meter numerator" => "Numérateur de la mesure",
+        "Mute for {}" => "Muet de {}",
+        "Mute the audio clips" => "Rendre muets les clips audio",
+        "No MIDI input device found" => "Aucun périphérique d'entrée MIDI trouvé",
+        "No engine" => "Pas de moteur audio",
+        "Not available yet." => "Pas encore disponible.",
+        "Note velocity" => "Vélocité de la note",
+        "Nothing was recorded: the record-enabled tracks received no input" => "Rien n'a été enregistré : les pistes armées n'ont reçu aucun signal",
+        "Number of Loops" => "Nombre de répétitions",
+        "Opened {name}" => "Ouvert : {name}",
+        "Opened {name} ({missing} missing media)" => "Ouvert : {name} ({missing} médias manquants)",
+        "Out 1-2" => "Sortie 1-2",
+        "Output for {}" => "Sortie de {}",
+        "Output window" => "Fenêtre de sortie",
+        "Part" => "Partie",
+        "Playback stopped: {cause} {then}" => "Lecture arrêtée : {cause} {then}",
+        "Preset name" => "Nom du preset",
+        "Record enable for {}" => "Armement de l'enregistrement de {}",
+        "Recording stopped: {cause} The take is kept up to there. {then}" => {
+            "Enregistrement arrêté : {cause} La prise est conservée jusqu'à ce point. {then}"
+        }
+        "Recording stopped: {what} The take is kept up to there. {then}" => {
+            "Enregistrement arrêté : {what} La prise est conservée jusqu'à ce point. {then}"
+        }
+        "Remove this row" => "Supprimer cette ligne",
+        "Report a problem" => "Signaler un problème",
+        "Sampled instrument" => "Instrument échantillonné",
+        "Score composer" => "Compositeur de la partition",
+        "Score title" => "Titre de la partition",
+        "Send {which} level for {track}" => "Niveau du départ {which} de {track}",
+        "Send {} for {}" => "Départ {} de {}",
+        "Session media: {} files, {:.1} MB in memory (32-bit float)" => {
+            "Médias de la session : {} fichiers, {:.1} Mo en mémoire (virgule flottante 32 bits)"
+        }
+        "Solo for {}" => "Solo de {}",
+        "SoundCraft Preferences" => "Préférences de SoundCraft",
+        "Start tempo (BPM)" => "Tempo initial (BPM)",
+        "Tempo (BPM)" => "Tempo (BPM)",
+        "The device allows {}–{} samples; it runs at its default buffer, {} samples." => {
+            "Le périphérique accepte {} à {} échantillons ; il utilise son tampon par défaut, {} échantillons."
+        }
+        "The device allows {}–{} samples; it runs at its default buffer." => {
+            "Le périphérique accepte {} à {} échantillons ; il utilise son tampon par défaut."
+        }
+        "The device did not take {} samples; it runs at its default buffer, {} samples." => {
+            "Le périphérique n'a pas accepté {} échantillons ; il utilise son tampon par défaut, {} échantillons."
+        }
+        "The device did not take {} samples; it runs at its default buffer." => {
+            "Le périphérique n'a pas accepté {} échantillons ; il utilise son tampon par défaut."
+        }
+        "The device runs at {} samples, not {}." => "Le périphérique fonctionne à {} échantillons, et non {}.",
+        "The device runs only at {} samples." => "Le périphérique ne fonctionne qu'à {} échantillons.",
+        "These settings are saved as you change them; Cancel doesn't undo them." => {
+            "Ces réglages sont enregistrés dès que vous les modifiez ; Annuler ne les rétablit pas."
+        }
+        "This preference is not available yet." => "Cette préférence n'est pas encore disponible.",
+        "Time (seconds)" => "Temps (secondes)",
+        "Timebase" => "Base de temps",
+        "Track kind" => "Type de piste",
+        "Track view for {}" => "Vue de la piste {}",
+        "Type to search preferences" => "Tapez pour rechercher dans les préférences",
+        "Updated by ArtCraft Launcher." => "Mis à jour par ArtCraft Launcher.",
+        "Value in {suffix}" => "Valeur en {suffix}",
+        "Voice for {}" => "Voix de {}",
+        "Writes the notes of the audio clip to a new instrument track." => "Écrit les notes du clip audio sur une nouvelle piste d'instrument.",
+        "Writes the notes of {n} audio clips to new instrument tracks." => "Écrit les notes de {n} clips audio sur de nouvelles pistes d'instrument.",
+        "clip" => "clip",
+        "file" => "fichier",
+        "is unavailable" => "n'est pas disponible",
+        "new mono bus" => "nouveau bus mono",
+        "new stereo bus" => "nouveau bus stéréo",
+        "stop recording before changing the audio device" => "arrêtez l'enregistrement avant de changer de périphérique audio",
+        "stopped asking for audio" => "a cessé de demander de l'audio",
+        "{name} (not connected)" => "{name} (non connecté)",
+        "{name} send level" => "Niveau du départ {name}",
+        "{name} · Send {letter}" => "{name} · Départ {letter}",
+        "{n} ch" => "{n} can.",
+        "{n} {unit} ago" => "il y a {n} {unit}",
+        "{n} {unit}s ago" => "il y a {n} {unit}s",
+        "{n} {what}s" => "{n} {what}s",
+        "{path}\nnot found" => "{path}\nintrouvable",
+        "{seconds:.2} s" => "{seconds:.2} s",
+        "{sr} Hz{note}" => "{sr} Hz{note}",
+        "{v} {unit}" => "{v} {unit}",
+        "{}  (missing)" => "{}  (manquant)",
+        "{} @ {} Hz" => "{} à {} Hz",
+        "{} folder" => "Dossier {}",
+        "{} folder: {}" => "Dossier {} : {}",
+        "{} for {}" => "{} de {}",
+        "{} pan {}" => "{} pan {}",
+        "{} volume" => "Volume de {}",
+        "{} · {} Hz · {} ch" => "{} · {} Hz · {} can.",
+        "{} · {} Hz · {} ch · {}" => "{} · {} Hz · {} can. · {}",
+        "{} · {} Hz · {} · {} · {}" => "{} · {} Hz · {} · {} · {}",
+        "·" => "·",
+        "“{name}” has {what} from an earlier run, autosaved {age}." => {
+            "« {name} » contient {what} d'une exécution précédente, enregistré automatiquement {age}."
+        }
+        "−" => "−",
+        "−∞" => "−∞",
+        "♩ = {bpm:.2}   {n}/{d}" => "♩ = {bpm:.2}   {n}/{d}",
+        "⬆" => "⬆",
+        "Automatic" => "Automatique",
+        "Melody" => "Mélodie",
+        "Bass" => "Basse",
+        "Drums" => "Batterie",
+        "Off" => "Désactivé",
         _ => return error_translation(source),
     })
 }
