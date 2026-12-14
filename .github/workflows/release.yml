@@ -222,5 +222,10 @@ jobs:
             echo "$tag already released: bump the version to publish" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "WaveCraft $VERSION" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          # A version with a suffix (0.23.0-rc.1) is a pre-release, so releases/latest, which suno2daw's
+          # installers download, keeps pointing at the newest stable version.
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "WaveCraft $VERSION" --notes "$notes" "${pre[@]}" -R "$GITHUB_REPOSITORY"
           echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
