@@ -602,32 +602,40 @@ mod tests {
         assert_eq!(pt.text("Strip"), "Canal", "the Channel Strip plug-in's short name keeps its own key");
     }
 
-    /// Every string passed to `text` / `localized_format!` in this crate must have an entry in
-    /// `catalog`; `locale` names it in the failure.
-    fn assert_catalog_covers_the_source(catalog: fn(&str) -> Option<&'static str>, locale: &str) {
-        fn visit(dir: &std::path::Path, missing: &mut Vec<String>, catalog: fn(&str) -> Option<&'static str>) {
+    /// Every string passed to `text` / `localized_format!` in this crate, with the file it is in.
+    fn localized_source_strings() -> Vec<(std::path::PathBuf, String)> {
+        fn visit(dir: &std::path::Path, found: &mut Vec<(std::path::PathBuf, String)>) {
             let Ok(read) = std::fs::read_dir(dir) else { return };
             for entry in read.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    visit(&path, missing, catalog);
+                    visit(&path, found);
                 } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("localization.rs") {
                     let Ok(text) = std::fs::read_to_string(&path) else { continue };
                     for marker in ["localization::text(\"", "localized_format!(\""] {
                         for (at, _) in text.match_indices(marker) {
                             let start = at + marker.len() - 1;
-                            if let Some((source, _)) = literal(&text[start..])
-                                && catalog(&source).is_none()
-                            {
-                                missing.push(format!("{}: {source:?}", path.display()));
+                            if let Some((source, _)) = literal(&text[start..]) {
+                                found.push((path.clone(), source));
                             }
                         }
                     }
                 }
             }
         }
-        let mut missing = Vec::new();
-        visit(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut missing, catalog);
+        let mut found = Vec::new();
+        visit(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+        found
+    }
+
+    /// Every string passed to `text` / `localized_format!` in this crate must have an entry in
+    /// `catalog`; `locale` names it in the failure.
+    fn assert_catalog_covers_the_source(catalog: fn(&str) -> Option<&'static str>, locale: &str) {
+        let missing: Vec<String> = localized_source_strings()
+            .into_iter()
+            .filter(|(_, source)| catalog(source).is_none())
+            .map(|(path, source)| format!("{}: {source:?}", path.display()))
+            .collect();
         assert!(missing.is_empty(), "strings without a {locale} entry:\n{}", missing.join("\n"));
     }
 
@@ -639,5 +647,134 @@ mod tests {
     #[test]
     fn every_localized_source_string_has_a_zh_hans_entry() {
         assert_catalog_covers_the_source(super::zh_hans::translate, "zh-Hans");
+    }
+
+    #[test]
+    fn every_localized_source_string_has_a_spanish_entry() {
+        assert_catalog_covers_the_source(super::es::translate, "es");
+    }
+
+    #[test]
+    fn every_localized_source_string_has_a_french_entry() {
+        assert_catalog_covers_the_source(super::fr::translate, "fr");
+    }
+
+    #[test]
+    fn french_catalog_covers_every_menu_label() {
+        for path in include_str!("../../engine/catalog/menus.txt").lines() {
+            for label in path.split(" > ").map(str::trim).filter(|label| !label.is_empty()) {
+                assert!(super::fr::translate(label).is_some(), "missing fr menu label: {label}");
+            }
+        }
+    }
+
+    /// Names, units and readouts that stay as they are in every language.
+    const SAME_IN_EVERY_LANGUAGE: &[&str] = &["0 dB", "Audio Units", "CLAP", "VST3", "SoundCraft", "{sr} Hz{note}", "{} · {} Hz · {} · {} · {}"];
+
+    /// Words each catalog deliberately keeps as the English: loanwords of the trade there, or the
+    /// same spelling. Anything else that "translates" to its own English source is a placeholder
+    /// that would show English in that language.
+    const KEPT_AS_ENGLISH: [(&str, &[&str]); 4] = [
+        ("pt-BR", &["Bus", "Dither (TPDF)", "Legato", "OK", "Playlists", "Sub", "Swing %", "Ticks", "{} pan {}"]),
+        (
+            "es",
+            &[
+                "Bus",
+                "Bypass",
+                "Click",
+                "Dither (TPDF)",
+                "Elastic Audio",
+                "Legato",
+                "Mute",
+                "Pan",
+                "Playlists",
+                "Post-roll",
+                "Pre-fader",
+                "Pre-roll",
+                "Presets v",
+                "Swing %",
+                "Tempo",
+                "Tempo (BPM)",
+                "Ticks",
+                "Vel +10",
+                "Vel −10",
+                "auto {}",
+                "bpm",
+                "clip",
+                "{} pan {}",
+            ],
+        ),
+        (
+            "fr",
+            &[
+                "Bus",
+                "Bypass",
+                "DESTINATION",
+                "Dither (TPDF)",
+                "Elastic Audio",
+                "Format",
+                "Instrument",
+                "Legato",
+                "Minimal",
+                "OK",
+                "Pan",
+                "Playlists",
+                "Post-roll",
+                "Presets v",
+                "Swing %",
+                "Tempo",
+                "Tempo (BPM)",
+                "Ticks",
+                "Transport",
+                "Version {}",
+                "auto {}",
+                "bpm",
+                "clip",
+                "{} pan {}",
+            ],
+        ),
+        ("zh-Hans", &["{} @ {} Hz"]),
+    ];
+
+    /// The Convert to MIDI dialog's part names, which it passes to `text` from a table.
+    const CONVERT_TO_MIDI_PARTS: &[&str] = &["Automatic", "Melody", "Bass", "Drums"];
+
+    /// No catalog shows a UI string in English by mapping it to itself: a new string gets a real
+    /// translation, or a place in `KEPT_AS_ENGLISH` when the language uses the English word.
+    #[test]
+    fn no_catalog_falls_back_to_english() {
+        let catalogs: [(&str, Lookup); 4] =
+            [("pt-BR", super::pt_br::translate), ("es", super::es::translate), ("fr", super::fr::translate), ("zh-Hans", super::zh_hans::translate)];
+        let mut sources: Vec<String> = localized_source_strings().into_iter().map(|(_, source)| source).collect();
+        sources.extend(CONVERT_TO_MIDI_PARTS.iter().map(|s| s.to_string()));
+        sources.sort_unstable();
+        sources.dedup();
+        // Text a reader reads: a word of two letters or more once placeholders are taken out.
+        let has_words = |source: &str| {
+            let mut bare = String::new();
+            let mut depth = 0;
+            for c in source.chars() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    c if depth == 0 => bare.push(c),
+                    _ => {}
+                }
+            }
+            bare.as_bytes().windows(2).any(|w| w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic())
+        };
+        for (tag, translate) in catalogs {
+            let kept = KEPT_AS_ENGLISH.iter().find(|(t, _)| *t == tag).map_or(&[][..], |(_, k)| *k);
+            let english: Vec<&str> = sources
+                .iter()
+                .map(String::as_str)
+                .filter(|source| has_words(source) && translate(source) == Some(*source))
+                .filter(|source| !SAME_IN_EVERY_LANGUAGE.contains(source) && !kept.contains(source))
+                .collect();
+            assert!(english.is_empty(), "{tag} shows these in English (translate them, or list them in KEPT_AS_ENGLISH):\n{english:#?}");
+            for part in CONVERT_TO_MIDI_PARTS {
+                assert!(translate(part).is_some_and(|t| t != *part), "{tag}: Convert to MIDI part {part:?} is untranslated");
+            }
+        }
     }
 }

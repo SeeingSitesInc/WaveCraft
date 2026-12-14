@@ -2115,20 +2115,22 @@ fn menu_translate(source: &str) -> Option<&'static str> {
         "Remove deletes the loop iterations and keeps the source clip. Flatten keeps each loop iteration as its own clip." => {
             "Remover exclui as iterações do loop e mantém o clipe de origem. Consolidar mantém cada iteração do loop como um clipe próprio."
         }
-        // Sampled instruments and Convert to MIDI: English until storytold/craft-i18n translates them.
-        "A multi-sampled instrument (SFZ)" => "A multi-sampled instrument (SFZ)",
-        "Built-in synth" => "Built-in synth",
+        "A multi-sampled instrument (SFZ)" => "Um instrumento multiamostrado (SFZ)",
+        "Built-in synth" => "Sintetizador integrado",
+        "Convert to MIDI…" => "Converter em MIDI…",
+        "Drop an SFZ file on this window" => "Solte um arquivo SFZ nesta janela",
+        "Load Instrument…" => "Carregar instrumento…",
         "Melody and Bass find one note at a time; Drums finds kick, snare and closed hi-hat hits." => {
-            "Melody and Bass find one note at a time; Drums finds kick, snare and closed hi-hat hits."
+            "Melodia e Baixo detectam uma nota por vez; Bateria detecta batidas de bumbo, caixa e chimbal fechado."
         }
-        "Mute the audio clips" => "Mute the audio clips",
-        "Part" => "Part",
-        "Sampled instrument" => "Sampled instrument",
-        "Writes the notes of the audio clip to a new instrument track." => "Writes the notes of the audio clip to a new instrument track.",
-        "Writes the notes of {n} audio clips to new instrument tracks." => "Writes the notes of {n} audio clips to new instrument tracks.",
-        "Convert to MIDI…" => "Convert to MIDI…",
-        "Drop an SFZ file on this window" => "Drop an SFZ file on this window",
-        "Load Instrument…" => "Load Instrument…",
+        "Mute the audio clips" => "Silenciar os clipes de áudio",
+        "Part" => "Parte",
+        "Sampled instrument" => "Instrumento amostrado",
+        "Writes the notes of the audio clip to a new instrument track." => "Grava as notas do clipe de áudio em uma nova faixa de instrumento.",
+        "Writes the notes of {n} audio clips to new instrument tracks." => "Grava as notas de {n} clipes de áudio em novas faixas de instrumento.",
+        "Automatic" => "Automático",
+        "Melody" => "Melodia",
+        "Bass" => "Baixo",
         _ => return error_translation(source),
     })
 }
