@@ -11,7 +11,7 @@
   <img src="assets/app-icon/hicolor/256x256/apps/ai.storyteller.soundcraft.png" width="128" height="128" alt="SoundCraft icon: a singing bird on a blue tile">
 </p>
 
-<h1 align="center">SoundCraft</h1>
+<h1 align="center">WaveCraft</h1>
 
 > **WaveCraft** is a fork of [SoundCraft](https://github.com/storytold/soundcraft) that adds
 > multi-sampled instruments ([SFZ](docs/multisample.md)) for an instrument library used by
@@ -93,7 +93,7 @@ where things are.
   </tr>
   <tr>
     <td><b>Automation and markers.</b> Breakpoint automation for volume, pan, mute, sends and every plugin parameter, written live in Write, Touch and Latch, plus memory locations and a big counter.</td>
-    <td><b>Everywhere.</b> Signed builds for macOS (universal), Windows (x64 and ARM64), Linux (AppImage, deb, rpm, Flatpak, Arch), FreeBSD, and a WebAssembly build that runs in the browser.</td>
+    <td><b>Everywhere.</b> WaveCraft releases ship for macOS (universal), Windows (x64) and Linux (x86_64 and ARM64), not code-signed. Upstream SoundCraft has signed builds for more platforms, including FreeBSD and the browser.</td>
   </tr>
   <tr>
     <td width="50%"><img alt="The Video window showing a colour-bar test movie with a timecode burn-in, above a Video track with thumbnails in the Edit window" src="docs/images/video.png"></td>
@@ -304,7 +304,9 @@ very welcome, in the issues or on Discord.
 
 ## Downloads
 
-**Download SoundCraft** from GitHub: the [latest release](https://github.com/storytold/soundcraft/releases/latest) has every build listed below, and [all releases](https://github.com/storytold/soundcraft/releases) have earlier versions and their notes. `<ver>` in the file names is the version number, and `SHA256SUMS.txt` lists a checksum for every file.
+**Download WaveCraft** from its [latest release](https://github.com/SeeingSitesInc/WaveCraft/releases/latest): a macOS universal `.dmg` and the CLI zip, a Windows x64 `.msi` and portable `.zip`, and Linux `.deb` and `.tar.gz` for x86_64 and ARM64. The files keep SoundCraft's names, and the app still calls itself SoundCraft. These builds are not code-signed, so the first launch needs one extra step: on macOS, right-click SoundCraft.app and choose Open; on Windows, choose More info and then Run anyway at the SmartScreen prompt.
+
+The rest of this section describes upstream SoundCraft's builds, which have no SFZ instruments or Convert to MIDI. Its [latest release](https://github.com/storytold/soundcraft/releases/latest) has every build listed below, and [all releases](https://github.com/storytold/soundcraft/releases) have earlier versions and their notes. `<ver>` in the file names is the version number, and `SHA256SUMS.txt` lists a checksum for every file.
 
 ### Windows
 
@@ -316,7 +318,7 @@ very welcome, in the issues or on Discord.
 For 32-bit Windows, [SoundCraft v0.18.0](https://github.com/storytold/soundcraft/releases/tag/v0.18.0)
 was the last release with both an x86 MSI and portable ZIP.
 
-Installers and executables are code-signed.
+Upstream's installers and executables are code-signed; WaveCraft's are not.
 
 **If the app doesn't open on Windows:** the desktop app initializes only DirectX 12 by default.
 Letting wgpu also create an OpenGL instance can crash some graphics drivers (AMD's
@@ -341,8 +343,8 @@ DirectX 12 shaders are compiled with FXC, which is part of Windows, so no `dxcom
 
 | Build | File | Notes |
 |---|---|---|
-| App, universal (Apple silicon + Intel) | `soundcraft-<ver>-macos-universal.dmg` | Signed and notarized |
-| Command-line tool, universal | `soundcraft-cli-<ver>-macos-universal.zip` | Signed and notarized; the app also carries it as `SoundCraft.app/Contents/MacOS/soundcraft-cli` |
+| App, universal (Apple silicon + Intel) | `soundcraft-<ver>-macos-universal.dmg` | Upstream: signed and notarized. WaveCraft: not notarized |
+| Command-line tool, universal | `soundcraft-cli-<ver>-macos-universal.zip` | Upstream: signed and notarized. WaveCraft: not notarized; the app also carries it as `SoundCraft.app/Contents/MacOS/soundcraft-cli` |
 
 ### Linux
 
