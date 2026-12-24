@@ -94,6 +94,8 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   windows:
     name: Windows x64
@@ -139,6 +141,8 @@ jobs:
           name: release-windows-x64
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   macos:
     name: macOS universal
@@ -185,6 +189,8 @@ jobs:
           name: release-macos
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   publish:
     needs: [version, linux, windows, macos]
