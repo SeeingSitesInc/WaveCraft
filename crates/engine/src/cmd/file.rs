@@ -110,8 +110,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 crate::io::import_video_bytes(e, &path, bytes, at)
             }
         ),
-        cmd!(noundo "file.bounce_mix", "Bounce Mix...", ["File"], Some("Cmd+Alt+B"), "{path, format?: wav|aiff|flac, bit_depth?: 16|24|32f, start?, end?, source?: main|bus name, normalize?: false, dither?: true, fold_down?: stereo}", always, bounce),
-        cmd!(noundo "file.bounce_stems", "Bounce Stems...", [], None, "{dir, format?: wav|aiff|flac, bit_depth?: 16|24|32f, start?, end?, dither?: true, fold_down?: stereo}", has_tracks, |e, p| {
+        cmd!(noundo "file.bounce_mix", "Bounce Mix...", ["File"], Some("Cmd+Alt+B"), "{path, format?: wav|aiff|flac|alac|m4a (AAC)|mp3, bit_depth?: 16|24|32f, kbps?: bit rate of AAC and MP3, default 256, start?, end?, source?: main|bus name, normalize?: false, dither?: true, fold_down?: stereo}", always, bounce),
+        cmd!(noundo "file.bounce_stems", "Bounce Stems...", [], None, "{dir, format?: wav|aiff|flac|alac|m4a (AAC)|mp3, bit_depth?: 16|24|32f, kbps?: bit rate of AAC and MP3, default 256, start?, end?, dither?: true, fold_down?: stereo}", has_tracks, |e, p| {
             let dir = str_param(p, "dir").ok_or_else(|| bad("file.bounce_stems", "`dir` required"))?.to_string();
             let r = range_param(e, "file.bounce_stems", p)?;
             let r = if r.is_empty() { soundcraft_time::Range::new(0, e.session().content_end().max(1)) } else { r };
@@ -123,13 +123,9 @@ pub fn specs() -> Vec<CommandSpec> {
                 let supported = craft_audio::ENCODE_EXTENSIONS.join(", ");
                 bad("file.bounce_stems", format!("cannot write `{format_name}` files (supported: {supported})"))
             })?;
-            let bit_depth = match p.get("bit_depth").map(|b| b.to_string().trim_matches('"').to_string()).as_deref() {
-                Some("16") => craft_audio::BitDepth::Int16,
-                Some("32") | Some("32f") => craft_audio::BitDepth::Float32,
-                _ => craft_audio::BitDepth::Int24,
-            };
+            let opts = encode_options(p, format);
             let fold = fold_down_param(p, "file.bounce_stems")?;
-            let files = crate::io::bounce_stems_with(e, &dir, r, &craft_audio::EncodeOptions::new(format).with_bit_depth(bit_depth).with_dither(bool_or(p, "dither", true)), fold)?;
+            let files = crate::io::bounce_stems_with(e, &dir, r, &opts, fold)?;
             Ok(json!({"files": files}))
         }),
         cmd!(noundo "file.export_midi", "MIDI...", ["File", "Export"], None, "{path, tracks?}", always, |e, p| {
@@ -333,6 +329,27 @@ fn bounce(e: &mut Engine, p: &Value) -> Result<Value> {
     }))
 }
 
+/// The bit rate a lossy bounce gets when `kbps` does not say.
+const DEFAULT_KBPS: i64 = 256;
+
+/// How a bounce to `format` is written: `bit_depth` and `dither`, or `kbps` for AAC and MP3. Apple
+/// Lossless has no float form, so 32-bit float becomes its 24-bit.
+fn encode_options(p: &Value, format: craft_audio::EncodeFormat) -> craft_audio::EncodeOptions {
+    use craft_audio::{BitDepth, EncodeFormat};
+    let bit_depth = match p.get("bit_depth").map(|b| b.to_string().trim_matches('"').to_string()).as_deref() {
+        Some("16") => BitDepth::Int16,
+        Some("32" | "32f") if format == EncodeFormat::Alac => BitDepth::Int24,
+        Some("32" | "32f") => BitDepth::Float32,
+        _ => BitDepth::Int24,
+    };
+    let opts = craft_audio::EncodeOptions::new(format).with_bit_depth(bit_depth).with_dither(bool_or(p, "dither", true));
+    if matches!(format, EncodeFormat::Aac | EncodeFormat::Mp3) {
+        let kbps = u32::try_from(i64_or(p, "kbps", DEFAULT_KBPS).clamp(32, 1024)).unwrap_or(256);
+        return opts.with_bitrate(kbps * 1000);
+    }
+    opts
+}
+
 /// The bounce `file.bounce_mix` runs for `p`, not rendered yet.
 pub fn bounce_job(e: &Engine, p: &Value) -> Result<crate::io::Bounce> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.bounce_mix", "`path` required"))?.to_string();
@@ -344,12 +361,7 @@ pub fn bounce_job(e: &Engine, p: &Value) -> Result<crate::io::Bounce> {
         let supported = craft_audio::ENCODE_EXTENSIONS.join(", ");
         bad("file.bounce_mix", format!("cannot write `{format_name}` files (supported: {supported})"))
     })?;
-    let bit_depth = match p.get("bit_depth").map(|b| b.to_string().trim_matches('"').to_string()).as_deref() {
-        Some("16") => craft_audio::BitDepth::Int16,
-        Some("32") | Some("32f") => craft_audio::BitDepth::Float32,
-        _ => craft_audio::BitDepth::Int24,
-    };
-    let opts = craft_audio::EncodeOptions::new(format).with_bit_depth(bit_depth).with_dither(bool_or(p, "dither", true));
+    let opts = encode_options(p, format);
     let normalize = bool_or(p, "normalize", false);
     let fold = fold_down_param(p, "file.bounce_mix")?;
     let bus = bounce_bus(e, p)?;

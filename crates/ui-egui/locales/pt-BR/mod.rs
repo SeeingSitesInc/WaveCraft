@@ -182,6 +182,25 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
             "Visualização em partitura do clipe MIDI; edite as notas no Editor MIDI ou na Lista de eventos."
         }
         "Number of Loops" => "Número de repetições",
+        "Rename Clips" => "Renomear clipes",
+        "Rename Tracks" => "Renomear pistas",
+        "Rename Clips..." => "Renomear clipes...",
+        "Rename Tracks..." => "Renomear pistas...",
+        "Renames the {n} selected clips." => "Renomeia os {n} clipes selecionados.",
+        "Renames the {n} selected tracks." => "Renomeia as {n} pistas selecionadas.",
+        "New name" => "Novo nome",
+        "Find" => "Localizar",
+        "Replace with" => "Substituir por",
+        "Add before" => "Adicionar antes",
+        "Add after" => "Adicionar depois",
+        "Number from" => "Numerar a partir de",
+        "First number" => "Primeiro número",
+        "They get this name and a number, from 1." => "Recebem este nome e um número, a partir de 1.",
+        "Bit Rate" => "Taxa de bits",
+        "Crossfade between loops" => "Crossfade entre repetições",
+        "Fades each loop into the next with the audio the file holds past the clip's edges. A clip that is the whole file has none to use." => {
+            "Faz cada repetição passar suavemente para a seguinte com o áudio que o arquivo tem além das bordas do clipe. Um clipe que é o arquivo inteiro não tem o que usar."
+        }
         "Open Plugin Editor" => "Abrir editor do plugin",
         "Open Recent" => "Abrir recentes",
         "Operation" => "Operação",

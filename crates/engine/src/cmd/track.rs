@@ -62,6 +62,15 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("track.delete", "Delete", ["Track"], None, "{tracks?}", has_selection, delete),
         cmd!("track.rename", "Rename Track", [], None, "{track, name}", has_tracks, rename),
+        cmd!(
+            "track.rename_many",
+            "Rename Tracks...",
+            ["Track"],
+            None,
+            "{tracks?, name?: replaces the whole name, find?, replace?: text put where `find` was, prefix?, suffix?, number?: first number, put after the name, digits?: 1}: with `name` alone, several are numbered from 1. Returns {renamed, names}",
+            has_selection,
+            rename_many
+        ),
         cmd!("track.comments", "Track Comments", [], None, "{track, comments}", has_tracks, comments),
         cmd!("track.color", "Track Color", [], None, "{tracks?, color: [r,g,b] | palette index}", has_selection, color),
         cmd!(
@@ -859,6 +868,31 @@ fn rename(e: &mut Engine, p: &Value) -> Result<Value> {
     Ok(json!({"name": name}))
 }
 
+/// `track.rename_many`: every new name is worked out and checked before any track changes.
+fn rename_many(e: &mut Engine, p: &Value) -> Result<Value> {
+    const CMD: &str = "track.rename_many";
+    let ids = tracks_required(e, CMD, p)?;
+    let s = e.session();
+    let old: Vec<(TrackId, String)> = ids.iter().filter_map(|t| s.track(*t).map(|x| (*t, x.name.clone()))).collect();
+    let new = crate::cmd::rename_many::names(CMD, p, old.iter().map(|(_, n)| n.as_str()))?;
+    // A track's stored name stops at 64 characters, so compare what will be stored.
+    let new: Vec<String> = new.into_iter().map(|n| n.chars().take(64).collect()).collect();
+    let mut taken: std::collections::HashSet<&str> =
+        s.tracks.iter().filter(|t| !old.iter().any(|(id, _)| *id == t.id)).map(|t| t.name.as_str()).collect();
+    if let Some(twice) = new.iter().find(|n| !taken.insert(n.as_str())) {
+        return Err(bad(CMD, format!("two tracks would be named `{twice}`; number them, or change the names more")));
+    }
+    let changes: Vec<(TrackId, String)> = old.iter().zip(&new).filter(|((_, a), b)| a != *b).map(|((t, _), b)| (*t, b.clone())).collect();
+    // Through a name nobody has first, so tracks can take each other's names.
+    for (t, _) in &changes {
+        rename(e, &json!({"track": t.0, "name": format!("\u{1}{}", t.0)}))?;
+    }
+    for (t, name) in &changes {
+        rename(e, &json!({"track": t.0, "name": name}))?;
+    }
+    Ok(json!({"renamed": changes.len(), "names": new}))
+}
+
 fn comments(e: &mut Engine, p: &Value) -> Result<Value> {
     let t = track_param(e, "track.comments", p, "track")?.ok_or_else(|| bad("track.comments", "`track` required"))?;
     let c = str_param(p, "comments").unwrap_or_default().to_string();
@@ -1154,6 +1188,26 @@ mod tests {
         assert_eq!(e.session().groups.iter().find(|x| x.id.0 == g).unwrap().members.len(), 1, "a repeated track is listed once");
         assert!(e.execute("track.group_modify", &json!({"group": 9999, "name": "x"})).is_err());
         assert_eq!(e.session().groups.iter().find(|x| x.id.0 == g).unwrap().name, "Rhythm Section", "a rejected call changes nothing");
+    }
+
+    #[test]
+    fn many_tracks_take_one_rule_or_none_changes() {
+        let mut e = crate::demo::demo_engine();
+        let names = |e: &Engine| e.session().tracks.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+        let before = names(&e);
+        e.execute("track.rename_many", &json!({"tracks": ["Kick", "Snare"], "prefix": "Dr "})).unwrap();
+        assert!(names(&e).contains(&"Dr Kick".to_string()) && names(&e).contains(&"Dr Snare".to_string()));
+        e.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!(names(&e), before, "one undo");
+        // Tracks can take names from each other...
+        e.execute("track.rename_many", &json!({"tracks": ["Kick"], "name": "Part 2"})).unwrap();
+        e.execute("track.rename_many", &json!({"tracks": ["Snare", "Part 2"], "name": "Part"})).unwrap();
+        assert!(names(&e).contains(&"Part 1".to_string()) && names(&e).contains(&"Part 2".to_string()));
+        // ...but not one that is taken, and then nothing changes.
+        let before = names(&e);
+        let other = before.iter().find(|n| !n.starts_with("Part")).unwrap().clone();
+        assert!(e.execute("track.rename_many", &json!({"tracks": ["Part 1"], "name": other})).is_err());
+        assert_eq!(names(&e), before);
     }
 
     #[test]

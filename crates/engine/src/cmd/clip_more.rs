@@ -355,6 +355,68 @@ mod tests {
         (Engine::new(s), t, id)
     }
 
+    /// `engine_with`, with `frames` of audio in the file its clips play.
+    fn engine_with_audio(clips: &[(i64, i64, i64)], frames: usize) -> (Engine, TrackId, Vec<ClipId>) {
+        let (mut e, t, ids) = engine_with(clips);
+        let buffer = craft_audio::AudioBuffer { sample_rate: 48_000, channels: vec![vec![0.5; frames]] };
+        e.session_mut().pool.insert(SourceId(9), std::sync::Arc::new(soundcraft_model::SourceAudio::new(buffer)));
+        (e, t, ids)
+    }
+
+    #[test]
+    fn crossfaded_loops_overlap_without_moving() {
+        // 480 samples on each side of a one-second clip; a 10 ms crossfade needs 240 of each.
+        let (mut e, t, ids) = engine_with_audio(&[(1_000, 48_000, 480)], 48_960);
+        let r = e.execute("clip.loop", &json!({"clip": ids[0].0, "count": 3, "crossfade_ms": 10.0})).unwrap();
+        assert_eq!((r["loops"].as_i64(), r["crossfaded"].as_i64()), (Some(2), Some(2)));
+        let clips = e.session().track(t).unwrap().clips().to_vec();
+        assert_eq!(clips.len(), 3);
+        for (i, pair) in clips.windows(2).enumerate() {
+            let join = 1_000 + 48_000 * (i as i64 + 1);
+            assert_eq!(pair[0].end() - pair[1].start, 480, "the overlap is the crossfade");
+            assert_eq!((pair[0].fade_out.len, pair[1].fade_in.len), (480, 480));
+            // The loop's own first sample still falls on the beat it did without the crossfade.
+            let ClipContent::Audio { offset, .. } = pair[1].content else { panic!("audio") };
+            assert_eq!(pair[1].start - offset, join - 480);
+        }
+        assert_eq!((clips[0].start, clips[0].fade_in.len), (1_000, 0));
+        assert_eq!((clips[2].end(), clips[2].fade_out.len), (1_000 + 48_000 * 3, 0), "the far end is as it was");
+        // One undo takes the loops and the fades back.
+        e.execute("edit.undo", &json!({})).unwrap();
+        let back = e.session().track(t).unwrap().clips().to_vec();
+        assert_eq!((back.len(), back[0].length, back[0].fade_out.len), (1, 48_000, 0));
+    }
+
+    #[test]
+    fn a_crossfade_uses_only_the_audio_the_file_has() {
+        // All the spare audio is after the clip, and less than asked for.
+        let (mut e, t, ids) = engine_with_audio(&[(0, 48_000, 0)], 48_100);
+        e.execute("clip.loop", &json!({"clip": ids[0].0, "count": 2, "crossfade_ms": 10.0})).unwrap();
+        let clips = e.session().track(t).unwrap().clips().to_vec();
+        assert_eq!((clips[0].length, clips[0].fade_out.len, clips[1].start, clips[1].fade_in.len), (48_100, 100, 48_000, 100));
+        // A clip that is its whole file has nothing to fade with, and says so.
+        let (mut e, t, ids) = engine_with_audio(&[(0, 48_000, 0)], 48_000);
+        let r = e.execute("clip.loop", &json!({"clip": ids[0].0, "count": 2, "crossfade_ms": 10.0})).unwrap();
+        assert_eq!((r["loops"].as_i64(), r["crossfaded"].as_i64()), (Some(1), Some(0)));
+        assert_eq!(e.session().track(t).unwrap().clips()[1].start, 48_000);
+    }
+
+    #[test]
+    fn many_clips_take_one_rule_in_timeline_order() {
+        let (mut e, t, ids) = engine_with(&[(0, 100, 0), (200, 100, 0), (400, 100, 0)]);
+        let mut rename = |p: Value| e.execute("clip.rename_many", &p).map(|r| r["names"].clone());
+        let all = json!([ids[2].0, ids[0].0, ids[1].0]);
+        assert_eq!(rename(json!({"clips": all, "name": "Take", "digits": 2})).unwrap(), json!(["Take 01", "Take 02", "Take 03"]));
+        assert_eq!(
+            rename(json!({"clips": all, "find": "Take", "replace": "Vox", "suffix": " dry"})).unwrap(),
+            json!(["Vox 01 dry", "Vox 02 dry", "Vox 03 dry"])
+        );
+        assert!(rename(json!({"clips": all})).is_err(), "nothing to change");
+        assert!(rename(json!({"clips": all, "find": "Vox 01 dry", "replace": ""})).is_err(), "a clip would lose its name");
+        let names: Vec<String> = e.session().track(t).unwrap().clips().iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, ["Vox 01 dry", "Vox 02 dry", "Vox 03 dry"], "a refused rename changes nothing");
+    }
+
     #[test]
     fn unloop_recognises_loops_after_source_edit() {
         let (mut e, t, id) = midi_engine();
