@@ -1,6 +1,6 @@
 //! Clip menu commands.
 use super::{CommandSpec, always, bad, clip_ids_param, f64_or, has_range, has_selection, i64_or, position_param, str_param, track_param};
-use soundcraft_model::ClipId;
+use soundcraft_model::{Clip, ClipContent, ClipId, Fade, FadeShape, Session};
 use soundcraft_time::Samples;
 
 use crate::{Engine, Result, cmd};
@@ -72,9 +72,18 @@ pub fn specs() -> Vec<CommandSpec> {
             "Loop...",
             ["Clip"],
             Some("Cmd+Alt+L"),
-            "{clips?, count?: n, length?: samples, fill?: bool}: count is the clip plus its loops; length is the whole looped clip, with the last loop cut short to fit; fill loops up to the next clip on the track, or else to the session end",
+            "{clips?, count?: n, length?: samples, fill?: bool, crossfade_ms?: 0}: count is the clip plus its loops; length is the whole looped clip, with the last loop cut short to fit; fill loops up to the next clip on the track, or else to the session end; crossfade_ms fades each loop of an audio clip into the next, with the audio its file holds past the clip's edges, so the loops keep their timing (returns `crossfaded`, how many joins got one: fewer than `loops` where the file has nothing more to give)",
             has_selection,
             loop_clips
+        ),
+        cmd!(
+            "clip.rename_many",
+            "Rename Clips...",
+            ["Clip"],
+            None,
+            "{clips?, name?: replaces the whole name, find?, replace?: text put where `find` was, prefix?, suffix?, number?: first number, put after the name, digits?: 1}: with `name` alone, several are numbered from 1. Returns {renamed, names}",
+            has_selection,
+            rename_many
         ),
         cmd!("clip.rename", "Rename...", ["Clip"], Some("Cmd+Alt+Shift+R"), "{clip?, name}", has_selection, rename),
         cmd!("clip.gain", "Clip Gain", [], None, "{clips?, db | delta_db}", has_selection, gain),
@@ -327,8 +336,10 @@ fn loop_clips(e: &mut Engine, p: &Value) -> Result<Value> {
     let total = position_param(e, "clip.loop", p, "length")?;
     let fill = p.get("fill").and_then(Value::as_bool).unwrap_or(false);
     let s = e.session_mut();
+    let fade = s.sample_rate.samples(f64_or(p, "crossfade_ms", 0.0).clamp(0.0, 10_000.0) / 1000.0);
     let session_end = s.content_end();
     let mut made = 0;
+    let mut crossfaded = 0;
     for id in ids {
         let Some((tid, mut c)) = s.find_clip(id).map(|(t, c)| (t, c.clone())) else { continue };
         if c.length <= 0 {
@@ -375,13 +386,60 @@ fn loop_clips(e: &mut Engine, p: &Value) -> Result<Value> {
             }
             copies.push((c.start + c.length * k, nc));
         }
-        for (at, nc) in copies {
-            let length = nc.length;
-            let _ = crate::edit::paste(s, tid, at, &[nc], length, false);
-            made += 1;
+        made += copies.len();
+        let first_out = if fade > 0 { crossfade_loops(s, &c, &mut copies, fade, &mut crossfaded) } else { None };
+        // Together, so that copies which overlap (crossfades) keep each other.
+        let clips: Vec<Clip> = copies.into_iter().map(|(at, nc)| Clip { start: at.saturating_add(nc.start), ..nc }).collect();
+        let _ = crate::edit::paste(s, tid, 0, &clips, 0, false);
+        // Placing the first copy cut the clip back to where the copy now starts; give it its tail and fade.
+        if let Some((end, out)) = first_out
+            && let Some(src) = s.find_clip_mut(id)
+        {
+            src.length = end.saturating_sub(src.start);
+            src.fade_out = out;
         }
     }
-    Ok(json!({"loops": made}))
+    Ok(if fade > 0 { json!({"loops": made, "crossfaded": crossfaded}) } else { json!({"loops": made}) })
+}
+
+/// Overlaps `first` and each of its loops by up to `fade` samples, with fades that keep the power, using
+/// the audio the file holds after the clip's end and before its start: the loops stay where they are.
+/// A join with no such audio on either side is left as it was. Returns the new end and fade out of
+/// `first`, which is not in `copies`.
+fn crossfade_loops(s: &Session, first: &Clip, copies: &mut [(Samples, Clip)], fade: Samples, crossfaded: &mut usize) -> Option<(Samples, Fade)> {
+    let ClipContent::Audio { source, offset } = first.content else { return None };
+    let stretch = if first.stretch.is_finite() && first.stretch > 0.0 { first.stretch } else { 1.0 };
+    let on_timeline = |n: Samples| if (stretch - 1.0).abs() < 1e-9 { n } else { (n as f64 * stretch).floor() as Samples };
+    let used = if (stretch - 1.0).abs() < 1e-9 { first.length } else { (first.length as f64 / stretch).ceil() as Samples };
+    let frames = s.pool.get(source).map(|a| a.frames() as u64).or_else(|| s.source(source).map(|f| f.frames)).unwrap_or(0);
+    let (before, after) =
+        (on_timeline(offset.max(0)), on_timeline(Samples::try_from(frames).unwrap_or(0).saturating_sub(offset.saturating_add(used)).max(0)));
+    let mut out = None;
+    for i in 0..copies.len() {
+        // Half the fade on each side of the join, or more on the side that has it; and never more than
+        // half of either clip, whose other end may fade too.
+        let shorter = first.length.min(copies.get(i).map_or(0, |(_, c)| c.length));
+        let want = fade.min(shorter / 2);
+        let late = after.min(want - before.min(want / 2));
+        let early = before.min(want - late);
+        let len = late + early;
+        if len < 2 {
+            continue;
+        }
+        let shape = Fade { len, shape: FadeShape::EqualPower, curvature: 0.0 };
+        if i == 0 {
+            out = Some((first.end().saturating_add(late), shape));
+        } else if let Some((_, prev)) = copies.get_mut(i - 1) {
+            prev.length = prev.length.saturating_add(late);
+            prev.fade_out = shape;
+        }
+        if let Some((_, c)) = copies.get_mut(i) {
+            c.trim_start_to(c.start.saturating_sub(early));
+            c.fade_in = shape;
+        }
+        *crossfaded += 1;
+    }
+    out
 }
 
 fn rename(e: &mut Engine, p: &Value) -> Result<Value> {
@@ -394,6 +452,33 @@ fn rename(e: &mut Engine, p: &Value) -> Result<Value> {
         }
     }
     Ok(json!({"clips": ids.len()}))
+}
+
+/// `clip.rename_many`: numbers run in timeline order, then down the tracks.
+fn rename_many(e: &mut Engine, p: &Value) -> Result<Value> {
+    const CMD: &str = "clip.rename_many";
+    let ids = clip_ids_param(e, p);
+    let s = e.session();
+    let mut old: Vec<(ClipId, usize, Samples, String)> = ids
+        .iter()
+        .filter_map(|id| s.find_clip(*id).map(|(t, c)| (*id, s.tracks.iter().position(|x| x.id == t).unwrap_or(usize::MAX), c.start, c.name.clone())))
+        .collect();
+    if old.is_empty() {
+        return Err(bad(CMD, "select the clips to rename"));
+    }
+    old.sort_by_key(|(_, track, start, _)| (*track, *start));
+    let new = crate::cmd::rename_many::names(CMD, p, old.iter().map(|(.., n)| n.as_str()))?;
+    let s = e.session_mut();
+    let mut renamed = 0;
+    for ((id, .., was), name) in old.iter().zip(&new) {
+        if was != name
+            && let Some(c) = s.find_clip_mut(*id)
+        {
+            c.name.clone_from(name);
+            renamed += 1;
+        }
+    }
+    Ok(json!({"renamed": renamed, "names": new}))
 }
 
 fn gain(e: &mut Engine, p: &Value) -> Result<Value> {

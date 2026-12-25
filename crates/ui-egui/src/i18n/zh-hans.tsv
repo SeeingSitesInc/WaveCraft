@@ -1265,6 +1265,23 @@ automation	trim	微调
 	Note velocity	音符力度
 	Nothing was recorded: the record-enabled tracks received no input	没有录到内容：已启用录音的轨道没有收到输入
 	Number of Loops	循环次数
+	Rename Clips	重命名多个片段
+	Rename Tracks	重命名多个轨道
+	Rename Clips...	重命名多个片段...
+	Rename Tracks...	重命名多个轨道...
+	Renames the {n} selected clips.	重命名所选的 {n} 个片段。
+	Renames the {n} selected tracks.	重命名所选的 {n} 个轨道。
+	New name	新名称
+	Find	查找
+	Replace with	替换为
+	Add before	在前面添加
+	Add after	在后面添加
+	Number from	编号起始于
+	First number	起始编号
+	They get this name and a number, from 1.	它们将使用此名称并从 1 开始编号。
+	Bit Rate	比特率
+	Crossfade between loops	循环之间的交叉淡化
+	Fades each loop into the next with the audio the file holds past the clip's edges. A clip that is the whole file has none to use.	使用文件中片段边缘之外的音频，将每次循环淡化到下一次循环。如果片段就是整个文件，则没有可用的音频。
 	Out 1-2	输出 1-2
 	Output window	输出窗口
 	Path	路径

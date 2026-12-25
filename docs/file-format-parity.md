@@ -1,6 +1,6 @@
 # File-format parity
 
-> **Last reviewed:** 2026-11-14 · **Last updated:** 2026-11-18 · **Change:** minor (retain SMF SysEx packets across import, sessions and export) · **Target:** Avid Pro Tools Ultimate 2026.4.1
+> **Last reviewed:** 2026-11-14 · **Last updated:** 2026-12-25 · **Change:** minor (bounce to MP3, AAC/M4A and Apple Lossless; previously minor: retain SMF SysEx packets across import, sessions and export) · **Target:** Avid Pro Tools Ultimate 2026.4.1
 
 Every format Pro Tools reads or writes, and ours. The Pro Tools list comes from the document types
 its bundle declares (`CFBundleDocumentTypes` in Info.plist: names only, nothing else read) and its
@@ -38,9 +38,9 @@ Legend: ✅ supported and tested · 🟡 partial · ❌ missing · — not appli
 | WAV `WAVE_FORMAT_EXTENSIBLE` multichannel with channel mask | read/write | ✅ | ✅ | `EncodeOptions::with_layout`; default 5.1 import creates a stereo track (#89, PR #128) |
 | AIFF / AIFF-C | native | ✅ | ✅ (`fl32`) | Native; `fl32` retains finite headroom (#791) |
 | FLAC | import | ✅ (symphonia) | ✅ | craft-audio's encoder |
-| MP3 | import, bounce | ✅ (symphonia) | ❌ | G-21 |
-| AAC / M4A / MP4 audio | import, bounce | ✅ | ❌ | craft-audio's AAC-LC decoder; HE-AAC decodes its AAC-LC core only. MP4 and Matroska tracks import at their presentation length (edit list applied). G-21 |
-| ALAC | import | ✅ | ❌ | |
+| MP3 | import, bounce | ✅ (symphonia) | ✅ | 32 to 320 kb/s |
+| AAC / M4A / MP4 audio | import, bounce | ✅ | ✅ AAC-LC in `.m4a` | craft-audio's AAC-LC decoder; HE-AAC decodes its AAC-LC core only. MP4 and Matroska tracks import at their presentation length (edit list applied) |
+| ALAC | import | ✅ | ✅ | 16 or 24 bits, in `.m4a` |
 | Ogg Vorbis | — | ✅ (symphonia) | ❌ | Beyond Pro Tools |
 | Opus (Ogg, WebM, MP4), AC-3 / E-AC-3, MP1 / MP2 | — | ✅ | ❌ | craft-audio's decoders; E-AC-3 7.1 imports as its 5.1 downmix |
 | CAF | — | ✅ (symphonia) | ❌ | |
@@ -89,6 +89,7 @@ complete MIDI or XG playback parity.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-25 | minor | Bounce Mix and Bounce Stems write MP3, AAC-LC and Apple Lossless (G-21) |
 | 2026-11-18 | minor | Retain SMF SysEx packets through MIDI import/export and session saves, including SysEx-only tracks; playback forwarding remains unsupported |
 | 2026-11-14 | minor | Strict external-WAV AAF import with editable clips, relink and timecode mapping; export and the wider AAF/OMF feature set remain unsupported; readiness estimate unchanged |
 | 2026-11-11 | minor | Audio formats come from `craft-audio` (craft-libs); `crates/audio-io` is gone. New on import: Opus, AC-3/E-AC-3, `.mov`/`.mka` audio; AAC, ALAC and MP2 no longer go through symphonia; `.aifc` is a writable name |

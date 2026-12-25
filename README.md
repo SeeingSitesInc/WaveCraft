@@ -143,9 +143,10 @@ where things are.
   Feet+Frames and Samples; tempo and meter maps with a tempo editor; linear, parabolic and
   S-curve tempo ramps; key signatures and detected chords; Beat Analysis and Identify Beat;
   pitch-preserving Elastic Audio warping.
-- **Audio files:** WAV/BWF/RF64, AIFF/AIFC and FLAC in and out; MP3, Ogg Vorbis, AAC, ALAC, CAF
-  and the audio of MP4/MOV movies in. Any sample rate and bit depth.
-- **Bounce:** mix or stems to WAV, AIFF or FLAC at 16/24/32-bit float with optional dither and
+- **Audio files:** WAV/BWF/RF64, AIFF/AIFC and FLAC in and out; Ogg Vorbis, CAF and the audio
+  of MP4/MOV movies in; MP3, AAC and Apple Lossless in, and out from a bounce. Any sample rate and bit depth.
+- **Bounce:** mix or stems to WAV, AIFF or FLAC at 16/24/32-bit float, or to MP3, AAC or Apple
+  Lossless, with optional dither and
   normalisation, reporting peak, true peak and integrated loudness (LUFS).
 - **Fast:** a parallel mix engine, copy-on-write undo, and a UI that holds 120 frames per second
   with seventy-odd tracks playing.

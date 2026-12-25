@@ -205,7 +205,7 @@ fn bounce_refuses_formats_it_cannot_write() {
     let mut e = Engine::default();
     let dir = std::env::temp_dir().join(format!("sc-bounce-ext-{}", std::process::id()));
     assert!(std::fs::create_dir_all(&dir).is_ok());
-    for name in ["mix.mp3", "mix.ogg", "mix.xyz"] {
+    for name in ["mix.opus", "mix.ogg", "mix.xyz"] {
         let path = dir.join(name);
         let err = e.execute("file.bounce_mix", &json!({"path": path.to_string_lossy(), "start": 0, "end": 480})).map(|_| ()).unwrap_err();
         assert!(err.to_string().contains("supported: wav"), "{name}: {err}");
@@ -214,6 +214,51 @@ fn bounce_refuses_formats_it_cannot_write() {
     let ok = dir.join("mix.flac");
     assert!(e.execute("file.bounce_mix", &json!({"path": ok.to_string_lossy(), "start": 0, "end": 480})).is_ok());
     assert!(std::fs::remove_dir_all(&dir).is_ok());
+}
+
+/// A compressed bounce decodes to the mix: the right length, in time and close to the lossless one.
+#[test]
+fn bounce_writes_mp3_aac_and_apple_lossless() {
+    let dir = std::env::temp_dir().join(format!("sc-bounce-lossy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    // A tone, since a lossy format keeps the sound of noise and not its samples.
+    let buf = AudioBuffer { sample_rate: 48_000, channels: vec![(0..48_000).map(|i| (i as f32 * 0.05).sin() * 0.3).collect()] };
+    let tone = dir.join("tone.wav");
+    std::fs::write(&tone, craft_audio::encode(&buf, &EncodeOptions::default()).unwrap()).unwrap();
+    let mut e = Engine::default();
+    e.execute("file.import_audio", &json!({"path": tone.to_string_lossy()})).unwrap();
+    let end = 48_000;
+    let mut bounce = |name: &str, params: Value| {
+        let path = dir.join(name);
+        let mut p = params;
+        p["path"] = json!(path.to_string_lossy());
+        (p["start"], p["end"], p["dither"]) = (json!(0), json!(end), json!(false));
+        e.execute("file.bounce_mix", &p).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let (info, audio) = craft_audio::decode(&bytes, None).unwrap();
+        (info, audio, bytes.len())
+    };
+    let (_, wav, wav_size) = bounce("mix.wav", json!({}));
+    let (info, alac, _) = bounce("lossless.m4a", json!({"format": "alac"}));
+    assert_eq!((info.container, info.codec), (craft_audio::Container::Mp4, craft_audio::CodecId::Alac));
+    assert_eq!(alac.channels, wav.channels, "Apple Lossless is lossless");
+    for (name, codec) in [("mix.mp3", craft_audio::CodecId::Mp3), ("mix.m4a", craft_audio::CodecId::Aac)] {
+        let (info, audio, size) = bounce(name, json!({}));
+        assert_eq!(info.codec, codec, "{name}");
+        assert!(size < wav_size / 3, "{name}: {size} of {wav_size} bytes");
+        let (_, _, small) = bounce(name, json!({"kbps": 128}));
+        assert!(small < size, "{name}: a lower bit rate makes a smaller file");
+        // MP3 pads its ends, so find where the music sits before comparing.
+        let (a, b) = (&wav.channels[0], &audio.channels[0]);
+        let n = a.len().min(40_000);
+        let error =
+            |shift: usize| -> f64 { a[8_000..n].iter().zip(b.iter().skip(8_000 + shift)).map(|(x, y)| f64::from(x - y).powi(2)).sum::<f64>() };
+        let power: f64 = a[8_000..n].iter().map(|x| f64::from(*x).powi(2)).sum();
+        let best = (0..3_000).map(error).fold(f64::INFINITY, f64::min);
+        assert!(power > 1.0 && best < power * 0.001, "{name} sounds like the mix: error {best} of {power}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
