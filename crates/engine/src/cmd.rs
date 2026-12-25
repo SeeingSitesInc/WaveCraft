@@ -28,6 +28,7 @@ mod more_util;
 mod options;
 mod plugin_state;
 mod query;
+mod rename_many;
 mod room_tone;
 pub(crate) mod sampler;
 mod setup_more;

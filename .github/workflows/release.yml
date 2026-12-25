@@ -8,7 +8,8 @@ name: Release
 #   Windows  soundcraft-<v>-windows-x64-portable.zip and the .msi (unsigned)
 # A push to `release` builds and publishes; a push to `release-test/**` builds and checks only;
 # Run workflow builds, and publishes when asked. Every platform must build before anything is
-# published.
+# published, and an existing release is never changed: if v<version> already exists, the run
+# publishes nothing and asks for a version bump.
 
 on:
   push:
@@ -38,7 +39,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: v
@@ -59,10 +60,10 @@ jobs:
           - { arch: x86_64, runner: ubuntu-22.04, deb: amd64 }
           - { arch: aarch64, runner: ubuntu-22.04-arm, deb: arm64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: storytold/craft-fonts
           ref: ${{ env.CRAFT_FONTS_REF }}
@@ -88,11 +89,13 @@ jobs:
           cli=$(ls "$RUNNER_TEMP"/soundcraft-*/bin/soundcraft-cli)
           "$cli" --version
           "$cli" commands | grep -q mix.sampler_load_sfz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux-${{ matrix.arch }}
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   windows:
     name: Windows x64
@@ -100,10 +103,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: storytold/craft-fonts
           ref: ${{ env.CRAFT_FONTS_REF }}
@@ -133,11 +136,13 @@ jobs:
           $cli = (Get-ChildItem "$env:RUNNER_TEMP\wc" -Recurse -Filter soundcraft-cli.exe | Select-Object -First 1).FullName
           & $cli --version
           if (-not ((& $cli commands) -match 'mix.sampler_load_sfz')) { throw "mix.sampler_load_sfz missing" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows-x64
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   macos:
     name: macOS universal
@@ -149,10 +154,10 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: storytold/craft-fonts
           ref: ${{ env.CRAFT_FONTS_REF }}
@@ -179,11 +184,13 @@ jobs:
           cli=$(find "$RUNNER_TEMP/cli" -name soundcraft-cli -type f | head -1)
           "$cli" --version
           "$cli" commands | grep -q mix.sampler_load_sfz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: dist/release/*
           if-no-files-found: error
+          # The publish job takes these within the run; Tidy artifacts clears old ones.
+          retention-days: 7
 
   publish:
     needs: [version, linux, windows, macos]
@@ -195,12 +202,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: packaging/release-notes.md
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist
@@ -215,9 +222,16 @@ jobs:
           $(cat packaging/release-notes.md)
 
           These builds are not code-signed. macOS: right-click SoundCraft.app and choose Open the first time. Windows: SmartScreen > More info > Run anyway."
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber -R "$GITHUB_REPOSITORY"
-          else
-            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "WaveCraft $VERSION" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          # A published version is never changed: no upload onto an existing release or tag.
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag already released: bump the version to publish" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          # A version with a suffix (0.23.0-rc.1) is a pre-release, so releases/latest, which suno2daw's
+          # installers download, keeps pointing at the newest stable version.
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "WaveCraft $VERSION" --notes "$notes" "${pre[@]}" -R "$GITHUB_REPOSITORY"
           echo "Published $tag: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

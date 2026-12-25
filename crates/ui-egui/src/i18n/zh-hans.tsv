@@ -1265,6 +1265,23 @@ automation	trim	微调
 	Note velocity	音符力度
 	Nothing was recorded: the record-enabled tracks received no input	没有录到内容：已启用录音的轨道没有收到输入
 	Number of Loops	循环次数
+	Rename Clips	重命名多个片段
+	Rename Tracks	重命名多个轨道
+	Rename Clips...	重命名多个片段...
+	Rename Tracks...	重命名多个轨道...
+	Renames the {n} selected clips.	重命名所选的 {n} 个片段。
+	Renames the {n} selected tracks.	重命名所选的 {n} 个轨道。
+	New name	新名称
+	Find	查找
+	Replace with	替换为
+	Add before	在前面添加
+	Add after	在后面添加
+	Number from	编号起始于
+	First number	起始编号
+	They get this name and a number, from 1.	它们将使用此名称并从 1 开始编号。
+	Bit Rate	比特率
+	Crossfade between loops	循环之间的交叉淡化
+	Fades each loop into the next with the audio the file holds past the clip's edges. A clip that is the whole file has none to use.	使用文件中片段边缘之外的音频，将每次循环淡化到下一次循环。如果片段就是整个文件，则没有可用的音频。
 	Out 1-2	输出 1-2
 	Output window	输出窗口
 	Path	路径
@@ -1431,3 +1448,27 @@ automation	trim	微调
 	Let AI agents use this window	允许 AI 代理使用此窗口
 	These settings are saved as you change them; Cancel doesn't undo them.	这些设置在更改时即被保存；“取消”不会撤销它们。
 	Browse… isn't available on this page yet: type the folder's path.	此页面暂不支持“浏览…”：请输入文件夹路径。
+	Expanded folder. Clips are shown on their tracks.	文件夹已展开。片段显示在各自的轨道上。
+	Collapsed folder. No clips on the active playlists.	文件夹已折叠。当前播放列表中没有片段。
+	Collapsed folder. No clips in view.	文件夹已折叠。当前视图中没有片段。
+	From {start} to {end}.	从 {start} 到 {end}。
+	Collapsed folder. Clips play at these times. {times}	文件夹已折叠。片段在以下时间段播放。{times}
+	{name} clip preview	{name} 片段预览
+	{} folder	{} 文件夹
+	{} folder: {}	{} 文件夹：{}
+	A multi-sampled instrument (SFZ)	多重采样乐器（SFZ）
+	Built-in synth	内置合成器
+	Convert to MIDI…	转换为 MIDI…
+	Drop an SFZ file on this window	将 SFZ 文件拖放到此窗口
+	Load Instrument…	载入乐器…
+	Melody and Bass find one note at a time; Drums finds kick, snare and closed hi-hat hits.	旋律和贝斯每次识别一个音符；鼓识别底鼓、军鼓和闭合 Hi-Hat 的击打。
+	Mute the audio clips	将音频片段静音
+	Part	声部
+	Sampled instrument	采样乐器
+	Writes the notes of the audio clip to a new instrument track.	将音频片段的音符写入新的乐器轨道。
+	Writes the notes of {n} audio clips to new instrument tracks.	将 {n} 个音频片段的音符写入新的乐器轨道。
+	Automatic	自动
+	Melody	旋律
+	Bass	贝斯
+	Drums	鼓
+	Off	关

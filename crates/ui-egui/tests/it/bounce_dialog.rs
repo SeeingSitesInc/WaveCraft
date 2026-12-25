@@ -72,3 +72,46 @@ fn bounce_keeps_an_extension_that_names_the_format() {
         assert_eq!(bounce_path(path, format), PathBuf::from(written), "{path} as {format:?}");
     }
 }
+
+/// Only formats this build can write are offered, and MP3 asks for a bit rate where WAV asks for a depth.
+#[test]
+fn mp3_asks_for_a_bit_rate_and_writes_an_mp3() {
+    let dir = std::env::temp_dir().join(format!("sc-bounce-mp3-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = SoundApp::new(soundcraft_engine::demo::demo_engine(), None, Services::default());
+    app.run("edit.select", serde_json::json!({"start": 0, "end": 48_000})).unwrap();
+    assert!(app.dialogs.open_for_command(&app.engine, "file.bounce_mix"));
+    let mut h =
+        Harness::builder().with_context_setup(soundcraft_ui_egui::framework::install_headless).with_size(vec2(1600.0, 1000.0)).build_ui_state(
+            |ui, app: &mut SoundApp| {
+                app.logic(&ui.ctx().clone());
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(3);
+    assert!(h.query_by_label("Bit Depth").is_some() && h.query_by_label("Bit Rate").is_none());
+    h.get_by_label("Format").click();
+    h.run_steps(2);
+    assert!(h.query_by_label("M4A (AAC)").is_some() && h.query_by_label("M4A (Apple Lossless)").is_some());
+    assert!(h.query_by_label("Ogg Vorbis").is_none() && h.query_by_label("Opus").is_none(), "not built, so not offered");
+    h.get_by_label("MP3").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Bit Depth").is_none() && h.query_by_label("Bit Rate").is_some());
+    if let Some(Dialog::Bounce { path, .. }) = &mut h.state_mut().dialogs.open {
+        *path = dir.join("Mix.wav").to_string_lossy().into_owned();
+    }
+    h.run_steps(2);
+    h.get_by_label("Bounce").click();
+    let written = dir.join("Mix.mp3");
+    for _ in 0..400 {
+        h.run_steps(1);
+        if written.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let (info, _) = craft_audio::decode(&std::fs::read(&written).unwrap(), None).unwrap();
+    assert_eq!(info.codec, craft_audio::CodecId::Mp3);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

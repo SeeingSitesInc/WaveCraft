@@ -413,6 +413,25 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "Number" => "Número",
         "Number Keys 1–5 Control" => "Control de las teclas numéricas 1–5",
         "Number of Loops" => "Número de repeticiones",
+        "Rename Clips" => "Renombrar clips",
+        "Rename Tracks" => "Renombrar pistas",
+        "Rename Clips..." => "Renombrar clips...",
+        "Rename Tracks..." => "Renombrar pistas...",
+        "Renames the {n} selected clips." => "Renombra los {n} clips seleccionados.",
+        "Renames the {n} selected tracks." => "Renombra las {n} pistas seleccionadas.",
+        "New name" => "Nuevo nombre",
+        "Find" => "Buscar",
+        "Replace with" => "Reemplazar por",
+        "Add before" => "Añadir delante",
+        "Add after" => "Añadir detrás",
+        "Number from" => "Numerar desde",
+        "First number" => "Primer número",
+        "They get this name and a number, from 1." => "Reciben este nombre y un número, desde 1.",
+        "Bit Rate" => "Tasa de bits",
+        "Crossfade between loops" => "Fundido cruzado entre repeticiones",
+        "Fades each loop into the next with the audio the file holds past the clip's edges. A clip that is the whole file has none to use." => {
+            "Funde cada repetición con la siguiente usando el audio que el archivo tiene más allá de los bordes del clip. Un clip que es el archivo entero no tiene nada que usar."
+        }
         "Number of Places" => "Número de dígitos",
         "Numeric Keypad" => "Teclado numérico",
         "Off" => "Off",
@@ -2075,6 +2094,49 @@ pub(super) fn translate(source: &str) -> Option<&'static str> {
         "♩ = {bpm:.2}   {n}/{d}" => "♩ = {bpm:.2}   {n}/{d}",
         "⬆" => "⬆",
         "🔍 Find clips" => "🔍 Buscar clips",
+        "A multi-sampled instrument (SFZ)" => "Un instrumento multimuestreado (SFZ)",
+        "Browse… isn't available on this page yet: type the folder's path." => {
+            "Examinar… aún no está disponible en esta página: escribe la ruta de la carpeta."
+        }
+        "Built-in synth" => "Sintetizador integrado",
+        "Convert to MIDI…" => "Convertir a MIDI…",
+        "Device default ({} samples)" => "Predeterminado del dispositivo ({} muestras)",
+        "Drop an SFZ file on this window" => "Suelta un archivo SFZ en esta ventana",
+        "Flatten" => "Consolidar",
+        "Let AI agents use this window" => "Permitir que los agentes de IA usen esta ventana",
+        "Load Instrument…" => "Cargar instrumento…",
+        "Melody and Bass find one note at a time; Drums finds kick, snare and closed hi-hat hits." => {
+            "Melodía y Bajo detectan una nota cada vez; Batería detecta golpes de bombo, caja y charles cerrado."
+        }
+        "Mute the audio clips" => "Silenciar los clips de audio",
+        "Part" => "Parte",
+        "Sampled instrument" => "Instrumento muestreado",
+        "The device allows {}–{} samples; it runs at its default buffer, {} samples." => {
+            "El dispositivo admite de {} a {} muestras; funciona con su búfer predeterminado, {} muestras."
+        }
+        "The device allows {}–{} samples; it runs at its default buffer." => {
+            "El dispositivo admite de {} a {} muestras; funciona con su búfer predeterminado."
+        }
+        "The device did not take {} samples; it runs at its default buffer, {} samples." => {
+            "El dispositivo no aceptó {} muestras; funciona con su búfer predeterminado, {} muestras."
+        }
+        "The device did not take {} samples; it runs at its default buffer." => {
+            "El dispositivo no aceptó {} muestras; funciona con su búfer predeterminado."
+        }
+        "The device runs at {} samples, not {}." => "El dispositivo funciona a {} muestras, no a {}.",
+        "The device runs only at {} samples." => "El dispositivo solo funciona a {} muestras.",
+        "These settings are saved as you change them; Cancel doesn't undo them." => {
+            "Estos ajustes se guardan al cambiarlos; Cancelar no los deshace."
+        }
+        "Writes the notes of the audio clip to a new instrument track." => "Escribe las notas del clip de audio en una nueva pista de instrumento.",
+        "Writes the notes of {n} audio clips to new instrument tracks." => "Escribe las notas de {n} clips de audio en nuevas pistas de instrumento.",
+        "new mono bus" => "nuevo bus mono",
+        "new stereo bus" => "nuevo bus estéreo",
+        "{} folder" => "Carpeta {}",
+        "{} folder: {}" => "Carpeta {}: {}",
+        "Automatic" => "Automático",
+        "Melody" => "Melodía",
+        "Bass" => "Bajo",
         _ => return error_translation(source),
     })
 }

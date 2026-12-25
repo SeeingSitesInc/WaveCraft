@@ -33,10 +33,12 @@ pub mod spot;
 pub enum Dialog {
     NewTracks(new_tracks::NewTracks),
     NewSession { name: String, sample_rate: u32, demo: bool },
-    Bounce { path: String, format: EncodeFormat, bit_depth: String, normalize: bool, dither: bool },
+    Bounce { path: String, format: EncodeFormat, bit_depth: String, kbps: u32, normalize: bool, dither: bool },
     RenameTrack { id: TrackId, name: String },
     RenameClip { id: ClipId, name: String },
     RenameMarker { id: soundcraft_model::MarkerId, name: String },
+    // Track › Rename Tracks… and Clip › Rename Clips…: one rule for the whole selection.
+    RenameMany(RenameMany),
     ClearClips { clips: Vec<ClipId>, sources: Vec<SourceId>, message: String },
     // Clip › Unloop…: the clips `clip.unloop` would take when it opened.
     Unloop { clips: Vec<ClipId> },
@@ -55,11 +57,50 @@ pub enum Dialog {
     Session { frame_rate: String, bit_depth: String },
     // Clip › Loop…: `length` is typed in `format`, measured from `start` (the first selected clip's).
     // `filled` is the text the field opened with and the exact length it stands for.
-    Loop { by: LoopBy, count: u32, length: String, format: soundcraft_time::TimeFormat, start: Samples, filled: (String, Samples) },
+    Loop { by: LoopBy, count: u32, length: String, format: soundcraft_time::TimeFormat, start: Samples, filled: (String, Samples), crossfade_ms: f64 },
     ScoreSetup { title: String, composer: String, bars_per_system: u32, show_track_names: bool },
     SaveChanges { then: (String, Value) },
     // Clip › Convert to MIDI…: the audio clips it converts and the choices it runs with.
     ConvertToMidi(ConvertToMidi),
+}
+
+/// The choices of Rename Tracks… and Rename Clips…. An empty field changes nothing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RenameMany {
+    /// `track.rename_many` or `clip.rename_many`.
+    pub cmd: String,
+    /// How many are selected.
+    pub count: usize,
+    pub name: String,
+    pub find: String,
+    pub replace: String,
+    pub prefix: String,
+    pub suffix: String,
+    pub numbered: bool,
+    pub first: i64,
+}
+
+impl RenameMany {
+    fn new(cmd: &str, count: usize) -> RenameMany {
+        RenameMany { cmd: cmd.into(), count, first: 1, ..Default::default() }
+    }
+
+    /// The command's params, or None while nothing would change.
+    pub fn params(&self) -> Option<Value> {
+        let mut p = serde_json::Map::new();
+        for (key, text) in [("name", &self.name), ("find", &self.find), ("prefix", &self.prefix), ("suffix", &self.suffix)] {
+            if !text.is_empty() {
+                p.insert(key.into(), json!(text));
+            }
+        }
+        if !self.find.is_empty() {
+            p.insert("replace".into(), json!(self.replace));
+        }
+        if self.numbered {
+            p.insert("number".into(), json!(self.first));
+        }
+        (!p.is_empty()).then_some(Value::Object(p))
+    }
 }
 
 /// The Convert to MIDI dialog's choices.
@@ -130,6 +171,7 @@ impl Dialogs {
             Dialog::RenameTrack { .. } => "rename_track",
             Dialog::RenameClip { .. } => "rename_clip",
             Dialog::RenameMarker { .. } => "rename_marker",
+            Dialog::RenameMany(_) => "rename_many",
             Dialog::ClearClips { .. } => "clear_clips",
             Dialog::Unloop { .. } => "unloop",
             Dialog::PathPrompt { .. } => "path",
@@ -171,6 +213,7 @@ impl Dialogs {
                 Dialog::RenameTrack { .. }
                     | Dialog::RenameClip { .. }
                     | Dialog::RenameMarker { .. }
+                    | Dialog::RenameMany(_)
                     | Dialog::ClearClips { .. }
                     | Dialog::Unloop { .. }
                     | Dialog::ConvertToMidi(_)
@@ -269,6 +312,7 @@ impl Dialogs {
                     path: format!("{dir}/{name} Bounce.wav"),
                     format: EncodeFormat::Wav,
                     bit_depth: "24".into(),
+                    kbps: 256,
                     normalize: false,
                     dither: false,
                 }
@@ -320,6 +364,20 @@ impl Dialogs {
                 let Some((_, clip)) = target else { return false };
                 Dialog::RenameClip { id: clip.id, name: clip.name.clone() }
             }
+            "clip.rename_many" => {
+                let n = soundcraft_engine::cmd::clip_ids_param(e, &json!({})).len();
+                if n == 0 {
+                    return false;
+                }
+                Dialog::RenameMany(RenameMany::new(id, n))
+            }
+            "track.rename_many" => {
+                let n = e.session().edit.selected_tracks.len();
+                if n == 0 {
+                    return false;
+                }
+                Dialog::RenameMany(RenameMany::new(id, n))
+            }
             "clip.loop" => {
                 let target = soundcraft_engine::cmd::clip_ids_param(e, &json!({})).first().and_then(|id| e.session().find_clip(*id));
                 let Some((_, clip)) = target else { return false };
@@ -327,7 +385,15 @@ impl Dialogs {
                 let format = s.edit.main_counter;
                 let exact = clip.length.saturating_mul(4);
                 let length = soundcraft_time::format_length(clip.start, exact, format, s.sample_rate, &s.tempo, s.frame_rate);
-                Dialog::Loop { by: LoopBy::Count, count: 4, length: length.clone(), format, start: clip.start, filled: (length, exact) }
+                Dialog::Loop {
+                    by: LoopBy::Count,
+                    count: 4,
+                    length: length.clone(),
+                    format,
+                    start: clip.start,
+                    filled: (length, exact),
+                    crossfade_ms: 0.0,
+                }
             }
             _ => match path_dialog(id, &home, &name) {
                 Some(d) => d,
@@ -391,6 +457,207 @@ pub fn bounce_path(path: &str, format: EncodeFormat) -> std::path::PathBuf {
     let p = std::path::Path::new(path);
     let named = p.extension().and_then(std::ffi::OsStr::to_str).and_then(craft_audio::encode_format_for);
     if named == Some(format) { p.to_path_buf() } else { p.with_extension(format.extension()) }
+}
+
+/// The name a menu gives a bounce format. AAC and Apple Lossless share the M4A container.
+pub fn bounce_format_name(format: EncodeFormat) -> &'static str {
+    match format {
+        EncodeFormat::Aac => "M4A (AAC)",
+        EncodeFormat::Alac => "M4A (Apple Lossless)",
+        EncodeFormat::Mp3 => "MP3",
+        f => f.container().name(),
+    }
+}
+
+/// Rename Tracks and Rename Clips: a new name or edits to the old ones, and numbers.
+fn rename_many_form(ui: &mut egui::Ui, r: &mut RenameMany) {
+    ui.label(if r.cmd == "clip.rename_many" {
+        crate::localized_format!("Renames the {n} selected clips.", n = r.count)
+    } else {
+        crate::localized_format!("Renames the {n} selected tracks.", n = r.count)
+    });
+    egui::Grid::new("rename_many").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+        for (label, text) in [
+            ("New name", &mut r.name),
+            ("Find", &mut r.find),
+            ("Replace with", &mut r.replace),
+            ("Add before", &mut r.prefix),
+            ("Add after", &mut r.suffix),
+        ] {
+            let label = crate::localization::text(label);
+            ui.label(label);
+            crate::widgets::named_text_field(ui.add(egui::TextEdit::singleline(text).desired_width(260.0)), label);
+            ui.end_row();
+        }
+    });
+    ui.horizontal(|ui| {
+        crate::widgets::checkbox(ui, &mut r.numbered, crate::localization::text("Number from"));
+        ui.add_enabled(r.numbered, egui::DragValue::new(&mut r.first).range(0..=999_999)).accessible_name(crate::localization::text("First number"));
+    });
+    if !r.name.is_empty() && r.count > 1 && !r.numbered {
+        ui.label(
+            egui::RichText::new(crate::localization::text("They get this name and a number, from 1.")).small().color(Tokens::current().text_dim),
+        );
+    }
+}
+
+/// The Bounce form's format, with the bit rate of a lossy one or the bit depth of the others.
+fn bounce_format_row(ui: &mut egui::Ui, format: &mut EncodeFormat, bit_depth: &mut String, kbps: &mut u32) {
+    ui.horizontal(|ui| {
+        egui::ComboBox::from_label(crate::localization::text("Format")).selected_text(bounce_format_name(*format)).show_ui(ui, |ui| {
+            for &f in EncodeFormat::ALL.iter().filter(|f| f.is_built()) {
+                ui.selectable_value(format, f, bounce_format_name(f));
+            }
+        });
+        if matches!(*format, EncodeFormat::Aac | EncodeFormat::Mp3) {
+            egui::ComboBox::from_label(crate::localization::text("Bit Rate")).selected_text(format!("{kbps} kbps")).show_ui(ui, |ui| {
+                for k in [128, 192, 256, 320] {
+                    ui.selectable_value(kbps, k, format!("{k} kbps"));
+                }
+            });
+            return;
+        }
+        egui::ComboBox::from_label(crate::localization::text("Bit Depth")).selected_text(format!("{bit_depth}-bit")).show_ui(ui, |ui| {
+            for b in ["16", "24", "32f"] {
+                ui.selectable_value(bit_depth, b.to_string(), crate::localized_format!("{b}-bit", b = b));
+            }
+        });
+    });
+}
+
+/// Clip Looping's crossfade: how long each loop overlaps the next.
+fn loop_crossfade_row(ui: &mut egui::Ui, crossfade_ms: &mut f64) {
+    ui.horizontal(|ui| {
+        let label = ui.label(crate::localization::text("Crossfade between loops"));
+        ui.add(egui::DragValue::new(crossfade_ms).range(0.0..=2000.0).speed(1.0).suffix(" ms")).labelled_by(label.id).on_hover_text(
+            crate::localization::text(
+                "Fades each loop into the next with the audio the file holds past the clip's edges. A clip that is the whole file has none to use.",
+            ),
+        );
+    });
+}
+
+/// Clip Looping: how far to loop and how much the loops overlap. The `clip.loop` params, or None
+/// while the typed length does not read.
+fn clip_looping_form(
+    s: &Session,
+    ui: &mut egui::Ui,
+    (by, count, length): (&mut LoopBy, &mut u32, &mut String),
+    (format, start, filled): (soundcraft_time::TimeFormat, Samples, &(String, Samples)),
+    crossfade_ms: &mut f64,
+) -> Option<Value> {
+    ui.horizontal(|ui| {
+        let count_label = ui.radio_value(by, LoopBy::Count, crate::localization::text("Number of Loops"));
+        ui.add_enabled(*by == LoopBy::Count, egui::DragValue::new(count).range(1..=1000)).labelled_by(count_label.id);
+    });
+    ui.horizontal(|ui| {
+        let length_label = ui.radio_value(by, LoopBy::Length, crate::localization::text("Loop Length"));
+        ui.add_enabled(*by == LoopBy::Length, egui::TextEdit::singleline(length).desired_width(140.0)).labelled_by(length_label.id);
+        ui.label(crate::localization::text(format.label()));
+    });
+    ui.radio_value(by, LoopBy::Fill, crate::localization::text("Loop Until End of Session or Next Clip"));
+    loop_crossfade_row(ui, crossfade_ms);
+    let mut params = loop_params(s, *by, *count, length, format, start, filled)?;
+    if *crossfade_ms > 0.0 {
+        params["crossfade_ms"] = json!(*crossfade_ms);
+    }
+    Some(params)
+}
+
+/// The rest of the Bounce form: the format and what it is written with.
+fn bounce_options(ui: &mut egui::Ui, format: &mut EncodeFormat, (bit_depth, kbps): (&mut String, &mut u32), normalize: &mut bool, dither: &mut bool) {
+    let lossy = matches!(*format, EncodeFormat::Aac | EncodeFormat::Mp3);
+    bounce_format_row(ui, format, bit_depth, kbps);
+    crate::widgets::checkbox(ui, normalize, crate::localization::text("Normalize to -0.1 dBFS"));
+    // 32-bit float keeps every sample as it is: there is nothing to dither.
+    ui.add_enabled_ui(!lossy && bit_depth.as_str() != "32f", |ui| {
+        crate::widgets::checkbox(ui, dither, crate::localization::text("Dither (TPDF)")).on_hover_text(crate::localization::text(
+            "Adds ±1 LSB triangular dither when writing 16- or 24-bit files. Leave it off when the master chain already dithers.",
+        ));
+    });
+    ui.label(
+        egui::RichText::new(crate::localization::text("Bounces the edit selection, or the whole session when nothing is selected."))
+            .small()
+            .color(Tokens::current().text_dim),
+    );
+}
+
+/// Session Setup: the timecode rate and the bit depth of new recordings.
+fn session_setup_form(ui: &mut egui::Ui, frame_rate: &mut String, bit_depth: &mut String) {
+    egui::ComboBox::from_label(crate::localization::text("Timecode Rate")).selected_text(crate::localization::text(frame_rate.as_str())).show_ui(
+        ui,
+        |ui| {
+            for r in soundcraft_time::FrameRate::ALL {
+                ui.selectable_value(frame_rate, r.label().to_string(), crate::localization::text(r.label()));
+            }
+        },
+    );
+    egui::ComboBox::from_label(crate::localization::text("Bit Depth")).selected_text(crate::localization::text(bit_depth.as_str())).show_ui(
+        ui,
+        |ui| {
+            for b in ["16", "24", "32f"] {
+                ui.selectable_value(bit_depth, b.to_string(), crate::localization::text(b));
+            }
+        },
+    );
+}
+
+/// The `file.bounce_mix` params the Bounce form sends.
+fn bounce_request(path: &str, format: EncodeFormat, (bit_depth, kbps): (&str, u32), normalize: bool, dither: bool) -> Value {
+    // AAC and Apple Lossless share an extension, so that one goes by name.
+    let name = if format == EncodeFormat::Alac { "alac" } else { format.extension() };
+    json!({
+        "path": bounce_path(path, format).to_string_lossy(),
+        "format": name,
+        "bit_depth": bit_depth,
+        "kbps": kbps,
+        "normalize": normalize,
+        "dither": dither && bit_depth != "32f",
+    })
+}
+
+/// New Session: its name, its sample rate and what it starts from.
+fn new_session_form(ui: &mut egui::Ui, name: &mut String, sample_rate: &mut u32, demo: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.label(crate::localization::text("Name"));
+        crate::widgets::named_text_field(ui.text_edit_singleline(name), crate::localization::text("Name"));
+    });
+    egui::ComboBox::from_label(crate::localization::text("Sample Rate")).selected_text(format!("{sample_rate} Hz")).show_ui(ui, |ui| {
+        for r in soundcraft_time::SampleRate::COMMON {
+            ui.selectable_value(sample_rate, r, format!("{r} Hz"));
+        }
+    });
+    crate::widgets::checkbox(ui, demo, crate::localization::text("Start from the demo session"));
+}
+
+/// Save Changes, or the question a revert (and the web app, which has no file to save to) asks:
+/// what to do now, and what to do once the session is saved.
+fn save_changes_form(name: &str, ui: &mut egui::Ui, then: &(String, Value), enter: bool) -> (Option<(String, Value)>, Option<(String, Value)>) {
+    let (mut action, mut save_first) = (None, None);
+    let revert = then.0 == "session.revert";
+    if revert || cfg!(target_arch = "wasm32") {
+        let (question, ok) = if revert {
+            (crate::localized_format!("Revert “{name}” to its last saved version?", name = name), "Revert")
+        } else {
+            (crate::localized_format!("Close “{name}” without saving?", name = name), "Don't Save")
+        };
+        ui.label(crate::localized_format!("{question} Your changes will be lost.", question = question));
+        if buttons(ui, ok, false) {
+            action = Some(then.clone());
+        }
+    } else {
+        ui.label(crate::localized_format!("Save changes to “{name}” before closing?", name = name));
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button(crate::localization::text("Don't Save")).clicked() {
+                action = Some(then.clone());
+            }
+            if buttons(ui, "Save", enter) {
+                save_first = Some(then.clone());
+            }
+        });
+    }
+    (action, save_first)
 }
 
 /// The Bounce form's file row: a path field and a Browse button that also picks the format.
@@ -614,6 +881,8 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
         Dialog::RenameTrack { .. } => "Rename Track",
         Dialog::RenameClip { .. } => "Rename Clip",
         Dialog::RenameMarker { .. } => "Rename Marker",
+        Dialog::RenameMany(r) if r.cmd == "clip.rename_many" => "Rename Clips",
+        Dialog::RenameMany(_) => "Rename Tracks",
         Dialog::ClearClips { .. } => "Clear",
         Dialog::Unloop { .. } => "Unloop",
         Dialog::PathPrompt { title, .. } | Dialog::Number { title, .. } => title.as_str(),
@@ -656,16 +925,7 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                     }
                 }
                 Dialog::NewSession { name, sample_rate, demo } => {
-                    ui.horizontal(|ui| {
-                        ui.label(crate::localization::text("Name"));
-                        crate::widgets::named_text_field(ui.text_edit_singleline(name), crate::localization::text("Name"));
-                    });
-                    egui::ComboBox::from_label(crate::localization::text("Sample Rate")).selected_text(format!("{sample_rate} Hz")).show_ui(ui, |ui| {
-                        for r in soundcraft_time::SampleRate::COMMON {
-                            ui.selectable_value(sample_rate, r, format!("{r} Hz"));
-                        }
-                    });
-                    crate::widgets::checkbox(ui, demo, crate::localization::text("Start from the demo session"));
+                    new_session_form(ui, name, sample_rate, demo);
                     if buttons(ui, "Create", enter) {
                         action = Some((
                             "session.new".into(),
@@ -673,36 +933,11 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                         ));
                     }
                 }
-                Dialog::Bounce { path, format, bit_depth, normalize, dither } => {
+                Dialog::Bounce { path, format, bit_depth, kbps, normalize, dither } => {
                     bounce_file_row(app, ui, path, format);
-                    ui.horizontal(|ui| {
-                        egui::ComboBox::from_label(crate::localization::text("Format")).selected_text(format.container().name()).show_ui(ui, |ui| {
-                            for &f in EncodeFormat::ALL {
-                                ui.selectable_value(format, f, f.container().name());
-                            }
-                        });
-                        egui::ComboBox::from_label(crate::localization::text("Bit Depth")).selected_text(format!("{bit_depth}-bit")).show_ui(ui, |ui| {
-                            for b in ["16", "24", "32f"] {
-                                ui.selectable_value(bit_depth, b.to_string(), crate::localized_format!("{b}-bit", b = b));
-                            }
-                        });
-                    });
-                    crate::widgets::checkbox(ui, normalize, crate::localization::text("Normalize to -0.1 dBFS"));
-                    // 32-bit float keeps every sample as it is: there is nothing to dither.
-                    ui.add_enabled_ui(bit_depth.as_str() != "32f", |ui| {
-                        crate::widgets::checkbox(ui, dither, crate::localization::text("Dither (TPDF)"))
-                            .on_hover_text(crate::localization::text("Adds ±1 LSB triangular dither when writing 16- or 24-bit files. Leave it off when the master chain already dithers."));
-                    });
-                    ui.label(
-                        egui::RichText::new(crate::localization::text("Bounces the edit selection, or the whole session when nothing is selected."))
-                            .small()
-                            .color(Tokens::current().text_dim),
-                    );
+                    bounce_options(ui, format, (bit_depth, kbps), normalize, dither);
                     if buttons(ui, "Bounce", enter) {
-                        let p = bounce_path(path, *format);
-                        bounce_params = Some(
-                            json!({"path": p.to_string_lossy(), "format": format.extension(), "bit_depth": bit_depth, "normalize": normalize, "dither": *dither && bit_depth.as_str() != "32f"}),
-                        );
+                        bounce_params = Some(bounce_request(path, *format, (bit_depth, *kbps), *normalize, *dither));
                     }
                 }
                 Dialog::RenameTrack { id, name } => {
@@ -721,6 +956,13 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                     name_field(ui, name);
                     if buttons(ui, "OK", enter) {
                         action = Some(("markers.edit".into(), json!({"id": id.0, "rename": name})));
+                    }
+                }
+                Dialog::RenameMany(r) => {
+                    rename_many_form(ui, r);
+                    let params = r.params();
+                    if buttons_enabled(ui, "Rename", enter, params.is_some()) {
+                        action = params.map(|p| (r.cmd.clone(), p));
                     }
                 }
                 Dialog::ClearClips { clips, sources, message } => {
@@ -753,7 +995,8 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                 }
                 Dialog::Number { cmd, key, value, suffix, .. } => {
                     ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(value).speed(0.1)).accessible_name(crate::localized_format!("Value in {suffix}", suffix = suffix));
+                        ui.add(egui::DragValue::new(value).speed(0.1))
+                            .accessible_name(crate::localized_format!("Value in {suffix}", suffix = suffix));
                         ui.label(suffix.as_str());
                     });
                     if buttons(ui, "OK", enter) {
@@ -847,33 +1090,13 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                     }
                 }
                 Dialog::Session { frame_rate, bit_depth } => {
-                    egui::ComboBox::from_label(crate::localization::text("Timecode Rate")).selected_text(crate::localization::text(frame_rate.as_str())).show_ui(ui, |ui| {
-                        for r in soundcraft_time::FrameRate::ALL {
-                            ui.selectable_value(frame_rate, r.label().to_string(), crate::localization::text(r.label()));
-                        }
-                    });
-                    egui::ComboBox::from_label(crate::localization::text("Bit Depth")).selected_text(crate::localization::text(bit_depth.as_str())).show_ui(ui, |ui| {
-                        for b in ["16", "24", "32f"] {
-                            ui.selectable_value(bit_depth, b.to_string(), crate::localization::text(b));
-                        }
-                    });
+                    session_setup_form(ui, frame_rate, bit_depth);
                     if buttons(ui, "OK", enter) {
                         action = Some(("setup.session".into(), json!({"frame_rate": frame_rate, "bit_depth": bit_depth})));
                     }
                 }
-                Dialog::Loop { by, count, length, format, start, filled } => {
-                    let s = app.engine.session();
-                    ui.horizontal(|ui| {
-                        let count_label = ui.radio_value(by, LoopBy::Count, crate::localization::text("Number of Loops"));
-                        ui.add_enabled(*by == LoopBy::Count, egui::DragValue::new(count).range(1..=1000)).labelled_by(count_label.id);
-                    });
-                    ui.horizontal(|ui| {
-                        let length_label = ui.radio_value(by, LoopBy::Length, crate::localization::text("Loop Length"));
-                        ui.add_enabled(*by == LoopBy::Length, egui::TextEdit::singleline(length).desired_width(140.0)).labelled_by(length_label.id);
-                        ui.label(crate::localization::text(format.label()));
-                    });
-                    ui.radio_value(by, LoopBy::Fill, crate::localization::text("Loop Until End of Session or Next Clip"));
-                    let params = loop_params(s, *by, *count, length, *format, *start, filled);
+                Dialog::Loop { by, count, length, format, start, filled, crossfade_ms } => {
+                    let params = clip_looping_form(app.engine.session(), ui, (by, count, length), (*format, *start, filled), crossfade_ms);
                     if buttons_enabled(ui, "OK", enter, params.is_some()) {
                         action = params.map(|p| ("clip.loop".into(), p));
                     }
@@ -900,30 +1123,7 @@ pub fn show(app: &mut SoundApp, ctx: &egui::Context) {
                     }
                 }
                 Dialog::SaveChanges { then } => {
-                    let name = &app.engine.session().name;
-                    let revert = then.0 == "session.revert";
-                    if revert || cfg!(target_arch = "wasm32") {
-                        let (question, ok) = if revert {
-                            (crate::localized_format!("Revert “{name}” to its last saved version?", name = name), "Revert")
-                        } else {
-                            (crate::localized_format!("Close “{name}” without saving?", name = name), "Don't Save")
-                        };
-                        ui.label(crate::localized_format!("{question} Your changes will be lost.", question = question));
-                        if buttons(ui, ok, false) {
-                            action = Some(then.clone());
-                        }
-                    } else {
-                        ui.label(crate::localized_format!("Save changes to “{name}” before closing?", name = name));
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            if ui.button(crate::localization::text("Don't Save")).clicked() {
-                                action = Some(then.clone());
-                            }
-                            if buttons(ui, "Save", enter) {
-                                save_first = Some(then.clone());
-                            }
-                        });
-                    }
+                    (action, save_first) = save_changes_form(&app.engine.session().name, ui, then, enter);
                 }
             }
         });
@@ -1618,7 +1818,7 @@ mod tests {
         e.execute("edit.select", &json!({"clips": [clip.id.0]})).unwrap();
         assert!(d.open_for_command(&e, "clip.loop"));
         assert_eq!(d.open_name(), Some("clip_looping"));
-        let Some(Dialog::Loop { by, count, length, format, start, filled }) = &d.open else { panic!("{:?}", d.open) };
+        let Some(Dialog::Loop { by, count, length, format, start, filled, .. }) = &d.open else { panic!("{:?}", d.open) };
         assert_eq!((*by, *count, *start), (LoopBy::Count, 4, clip.start));
         assert_eq!(*format, e.session().edit.main_counter);
         // OK on the untouched field loops exactly four times, whatever its text rounds to.

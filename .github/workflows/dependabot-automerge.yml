@@ -1,0 +1,102 @@
+name: Dependabot auto-merge
+
+# Merges Dependabot's minor and patch updates once every check on the tested commit is green.
+#
+# Why a schedule and not a workflow_run on Dependabot's own checks: when the run that triggers a
+# workflow belongs to Dependabot, GitHub hands that workflow a read-only GITHUB_TOKEN, whatever
+# `permissions:` below asks for. The first version of this file did trigger that way: it read the
+# pull request, passed every gate, and then got "Resource not accessible by integration (HTTP 403)"
+# on the merge itself - grand-epoch #153, a green semver-minor, on 25 December. A scheduled run
+# belongs to this repository rather than to Dependabot, so its token can merge.
+on:
+  schedule:
+    - cron: "53 * * * *"
+  workflow_dispatch:
+
+# One sweep at a time. On the studio's Mac mini a sweep waits behind whatever is building, so an
+# hour of builds would otherwise leave several identical sweeps queued behind each other; the
+# newest one does everything the ones before it would have.
+concurrency:
+  group: dependabot-automerge
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  # Without this the token cannot read the checks, and a block of permissions grants nothing it
+  # does not name: the first sweep died on a silent 403 and merged nothing.
+  checks: read
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Merge every green Dependabot pull request whose updates are minor or patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # No `set -e`: one awkward pull request must not stop the sweep.
+          set -uo pipefail
+          prs=$(gh api "repos/$REPO/pulls?state=open&per_page=50" \
+            --jq '.[] | select(.user.login == "dependabot[bot]") | .number')
+          if [ -z "$prs" ]; then
+            echo "No open Dependabot pull requests."; exit 0
+          fi
+
+          for n in $prs; do
+            pr=$(gh api "repos/$REPO/pulls/$n") || { echo "#$n could not be read."; continue; }
+            head=$(jq -r '.head.sha' <<<"$pr")
+
+            # GitHub works out whether a branch still merges when something asks, not when the
+            # base moves, so a pull request whose base has just moved answers "unknown" for a few
+            # seconds. Asking a second time is what makes it work it out.
+            state=$(jq -r '.mergeable_state' <<<"$pr")
+            if [ "$state" = "unknown" ]; then
+              sleep 5
+              pr=$(gh api "repos/$REPO/pulls/$n") \
+                || { echo "#$n could not be read."; continue; }
+              state=$(jq -r '.mergeable_state' <<<"$pr")
+            fi
+            # A branch that no longer merges cleanly needs a rebase, which is Dependabot's job.
+            if [ "$state" = "dirty" ]; then
+              echo "#$n conflicts with the base branch; leaving it."; continue
+            fi
+
+            # Dependabot writes what kind of update this is into the commit message. No metadata
+            # means the branch was pushed to by hand, so a human should look at it.
+            msg=$(gh api "repos/$REPO/commits/$head" --jq '.commit.message') \
+              || { echo "#$n: the commit message could not be read."; continue; }
+            case "$msg" in
+              *"update-type: version-update:semver-major"*)
+                echo "#$n contains a major update; leaving it for review."; continue ;;
+              *"update-type: version-update:semver-"*) : ;;
+              *)
+                echo "#$n has no Dependabot update metadata; leaving it alone."; continue ;;
+            esac
+
+            # Only this repository's own checks count. Other apps post checks that are expected to
+            # fail on a pull request branch, and this job must not wait on itself.
+            checks=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions") | select(.name != "auto-merge")]') \
+              || { echo "#$n: the checks could not be read."; continue; }
+            if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
+              echo "#$n has no checks yet; leaving it for the next sweep."; continue
+            fi
+            pending=$(jq '[.[] | select(.status != "completed")] | length' <<<"$checks")
+            if [ "$pending" -gt 0 ]; then
+              echo "#$n still has $pending check(s) running."; continue
+            fi
+            bad=$(jq -r '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral") | .name] | join(", ")' <<<"$checks")
+            if [ -n "$bad" ]; then
+              echo "#$n is not green: $bad"; continue
+            fi
+
+            # Pin the commit the checks ran on, so a push that arrives mid-merge cannot slip in
+            # untested.
+            echo "#$n is green and small; merging ${head:0:7}."
+            gh api -X PUT "repos/$REPO/pulls/$n/merge" \
+              -f merge_method=squash -f sha="$head" --jq '.message' \
+              || echo "#$n could not be merged."
+          done
