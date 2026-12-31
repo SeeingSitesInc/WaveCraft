@@ -136,6 +136,27 @@ jobs:
           $cli = (Get-ChildItem "$env:RUNNER_TEMP\wc" -Recurse -Filter soundcraft-cli.exe | Select-Object -First 1).FullName
           & $cli --version
           if (-not ((& $cli commands) -match 'mix.sampler_load_sfz')) { throw "mix.sampler_load_sfz missing" }
+      - name: The app opens a window (test only)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $app = (Get-ChildItem "$env:RUNNER_TEMP\wc" -Recurse -Filter soundcraft.exe | Select-Object -First 1).FullName
+          $cli = (Get-ChildItem "$env:RUNNER_TEMP\wc" -Recurse -Filter soundcraft-cli.exe | Select-Object -First 1).FullName
+          $env:SOUNDCRAFT_CONFIG_DIR = "$env:RUNNER_TEMP\wc-profile"
+          $p = Start-Process $app -ArgumentList '--demo','--no-audio','--control','7979' -PassThru -RedirectStandardError "$env:RUNNER_TEMP\app.err" -RedirectStandardOutput "$env:RUNNER_TEMP\app.out"
+          for ($i = 0; $i -lt 30; $i++) { Start-Sleep 2; & $cli app --port 7979 ui.inspect *> "$env:RUNNER_TEMP\ui.txt"; if ($LASTEXITCODE -eq 0) { break } }
+          Get-Content "$env:RUNNER_TEMP\ui.txt" | Select-Object -First 15
+          Start-Sleep 5
+          $c = [System.Net.Sockets.TcpClient]::new('127.0.0.1', 7979); $s = $c.GetStream(); $w = [System.IO.StreamWriter]::new($s); $r = [System.IO.StreamReader]::new($s)
+          $w.WriteLine('{"id":1,"method":"ui.screenshot","params":{}}'); $w.Flush(); $j = $r.ReadLine() | ConvertFrom-Json; $c.Close()
+          if (-not $j.ok) { $j | ConvertTo-Json }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\shot.png", [Convert]::FromBase64String($j.result.png_base64))
+          Add-Type -AssemblyName System.Drawing
+          $img = [System.Drawing.Image]::FromFile("$env:RUNNER_TEMP\shot.png"); $h = [int](900 * $img.Height / $img.Width)
+          $bmp = [System.Drawing.Bitmap]::new($img, 900, $h); $bmp.Save("$env:RUNNER_TEMP\shot.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          Write-Host 'SHOT-BEGIN'; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\shot.jpg")) -replace '(.{200})', "`$1`n" | Write-Host; Write-Host 'SHOT-END'
+          "still running: $(-not $p.HasExited)"; Get-Content "$env:RUNNER_TEMP\app.err" | Select-Object -Last 20
+          Stop-Process -Id $p.Id -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v7
         with:
           name: release-windows-x64
@@ -184,6 +205,24 @@ jobs:
           cli=$(find "$RUNNER_TEMP/cli" -name soundcraft-cli -type f | head -1)
           "$cli" --version
           "$cli" commands | grep -q mix.sampler_load_sfz
+      - name: The app opens a window (test only)
+        continue-on-error: true
+        run: |
+          dmg=$(find dist/release -maxdepth 1 -name '*.dmg' | head -1)
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt" "$dmg" > /dev/null
+          app=$(find "$RUNNER_TEMP/mnt" -maxdepth 1 -name '*.app' | head -1); ditto "$app" "$RUNNER_TEMP/WC.app"; hdiutil detach "$RUNNER_TEMP/mnt" > /dev/null
+          exe="$RUNNER_TEMP/WC.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$RUNNER_TEMP/WC.app/Contents/Info.plist")"
+          cli=$(find "$RUNNER_TEMP/cli" -name soundcraft-cli -type f | head -1)
+          export SOUNDCRAFT_CONFIG_DIR="$RUNNER_TEMP/wc-profile"
+          "$exe" --demo --no-audio --control 7979 > "$RUNNER_TEMP/app.log" 2>&1 & pid=$!
+          for _ in $(seq 30); do sleep 2; "$cli" app --port 7979 ui.inspect > "$RUNNER_TEMP/ui.txt" 2>&1 && break; done
+          head -c 1500 "$RUNNER_TEMP/ui.txt"; echo; sleep 5
+          "$cli" app --port 7979 ui.screenshot "{\"path\":\"$RUNNER_TEMP/shot.png\"}" || true
+          kill -0 $pid && echo "still running"
+          tail -20 "$RUNNER_TEMP/app.log"
+          sips -Z 900 -s format jpeg "$RUNNER_TEMP/shot.png" --out "$RUNNER_TEMP/shot.jpg" > /dev/null
+          echo SHOT-BEGIN; base64 -b 200 -i "$RUNNER_TEMP/shot.jpg"; echo SHOT-END
+          kill $pid || true
       - uses: actions/upload-artifact@v7
         with:
           name: release-macos
